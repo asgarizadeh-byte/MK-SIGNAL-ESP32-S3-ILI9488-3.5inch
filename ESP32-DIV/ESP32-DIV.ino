@@ -434,7 +434,7 @@ static void layoutPagedFooterButtons() {
 static void drawPagedFooterButtons() {
     layoutPagedFooterButtons();
     const int y = pagedNavRowY();
-    const int rowH = 28;
+    const int rowH = menuFooterHeight();
     const int iconSize = 16;
     tft.fillRect(0, y, tft.width(), rowH, UI_BG);
 
@@ -770,8 +770,10 @@ static void drawTouchNavBar() {
       tft.setTextDatum(MC_DATUM);
       const uint16_t txtColor = (i == 2) ? UI_ICON : UI_TEXT;
       tft.setTextColor(txtColor, UI_FG);
+      tft.setTextSize(1);
+      tft.setTextFont(1);
       const String fit = fitTouchNavLabel(s_touchNavLabels[i], b.w - 8);
-      tft.drawString(fit, b.x + b.w / 2, b.y + b.h / 2, 1);
+      drawPanelText(fit, b.x + 4, b.y, b.w - 8, b.h, true, 4);
     } else {
       const int ix = b.x + (b.w - kIconSize) / 2;
       const int iy = b.y + (b.h - kIconSize) / 2;
@@ -983,11 +985,13 @@ unsigned long last_interaction_time = 0;
 int last_menu_index = -1;
 bool menu_initialized = false;
 
-const int COLUMN_WIDTH = 120;
+const int COLUMN_WIDTH = TFT_WIDTH / 2;
 const int X_OFFSET_LEFT = 10;
 const int X_OFFSET_RIGHT = X_OFFSET_LEFT + COLUMN_WIDTH;
-const int Y_START = 30;
-const int Y_SPACING = 75;
+const int Y_START = 40;
+const int Y_SPACING = 105;
+const int TILE_W = COLUMN_WIDTH - 20;
+const int TILE_H = Y_SPACING - 15;
 
 void displayOtherMenuGrid();
 void displayPagedSubmenu();
@@ -1058,7 +1062,7 @@ void displaySubmenu() {
             const int prev_yPos = submenuItemY(last_submenu_index);
             const bool prevBack = (last_submenu_index == active_submenu_size - 1);
 
-            tft.fillRect(0, prev_yPos, tft.width(), submenuItemHeight(), UI_BG);
+            tft.fillRect(0, prev_yPos, tft.width(), submenuItemHeight(last_submenu_index), UI_BG);
             tft.setTextColor(UI_TEXT, UI_BG);
             tft.drawBitmap(10, prev_yPos, active_submenu_icons[last_submenu_index], 16, 16, UI_TEXT);
             tft.setCursor(30, prev_yPos);
@@ -1071,7 +1075,7 @@ void displaySubmenu() {
         const int new_yPos = submenuItemY(current_submenu_index);
         const bool newBack = (current_submenu_index == active_submenu_size - 1);
 
-        tft.fillRect(0, new_yPos, tft.width(), submenuItemHeight(), UI_BG);
+        tft.fillRect(0, new_yPos, tft.width(), submenuItemHeight(current_submenu_index), UI_BG);
         tft.setTextColor(UI_ICON, UI_BG);
         tft.drawBitmap(10, new_yPos, active_submenu_icons[current_submenu_index], 16, 16, UI_ICON);
         tft.setCursor(30, new_yPos);
@@ -1097,7 +1101,7 @@ void displayPagedSubmenu() {
     if (!submenu_initialized) {
         tft.fillScreen(UI_BG);
         for (int i = 0; i < featureCount; i++) {
-            const int yPos = 30 + i * 30;
+            const int yPos = pagedItemY(i);
             tft.setTextColor(UI_TEXT, UI_BG);
             tft.drawBitmap(10, yPos, active_submenu_icons[i], 16, 16, UI_TEXT);
             tft.setCursor(30, yPos);
@@ -1112,7 +1116,7 @@ void displayPagedSubmenu() {
 
     if (last_submenu_index != current_submenu_index) {
         if (last_submenu_index >= 0 && last_submenu_index < featureCount) {
-            const int prev_yPos = 30 + last_submenu_index * 30;
+            const int prev_yPos = pagedItemY(last_submenu_index);
             tft.setTextColor(UI_TEXT, UI_BG);
             tft.drawBitmap(10, prev_yPos, active_submenu_icons[last_submenu_index], 16, 16, UI_TEXT);
             tft.setCursor(30, prev_yPos);
@@ -1121,7 +1125,7 @@ void displayPagedSubmenu() {
         }
 
         if (current_submenu_index >= 0 && current_submenu_index < featureCount) {
-            const int new_yPos = 30 + current_submenu_index * 30;
+            const int new_yPos = pagedItemY(current_submenu_index);
             tft.setTextColor(UI_ICON, UI_BG);
             tft.drawBitmap(10, new_yPos, active_submenu_icons[current_submenu_index], 16, 16, UI_ICON);
             tft.setCursor(30, new_yPos);
@@ -1165,8 +1169,8 @@ void displayOtherMenuGrid() {
             int x_position = (column == 0) ? X_OFFSET_LEFT : X_OFFSET_RIGHT;
             int y_position = Y_START + row * Y_SPACING;
 
-            drawArmoredMenuPanel(x_position, y_position, 100, 60, false, false);
-            tft.drawBitmap(x_position + 42, y_position + 10, icons[i], 16, 16, UI_ICON);
+            drawArmoredMenuPanel(x_position, y_position, TILE_W, TILE_H, false, false);
+            tft.drawBitmap(x_position + (TILE_W - 16) / 2, y_position + 18, icons[i], 16, 16, UI_ICON);
 
             tft.setTextColor(UI_TEXT, UI_FG);
             int textWidth = tft.textWidth(items[i]);
@@ -1192,9 +1196,9 @@ void displayOtherMenuGrid() {
             int y_position = Y_START + row * Y_SPACING;
 
             if (i == last_other_menu_index) {
-                drawArmoredMenuPanel(x_position, y_position, 100, 60, false, false);
+                drawArmoredMenuPanel(x_position, y_position, TILE_W, TILE_H, false, false);
                 tft.setTextColor(UI_TEXT, UI_FG);
-                tft.drawBitmap(x_position + 42, y_position + 10,
+                tft.drawBitmap(x_position + (TILE_W - 16) / 2, y_position + 18,
                                icons[last_other_menu_index], 16, 16, UI_ICON);
                 int textWidth = tft.textWidth(items[last_other_menu_index]);
                 int textX = x_position + (100 - textWidth) / 2;
@@ -1209,10 +1213,10 @@ void displayOtherMenuGrid() {
         int x_position = (column == 0) ? X_OFFSET_LEFT : X_OFFSET_RIGHT;
         int y_position = Y_START + row * Y_SPACING;
 
-        drawArmoredMenuPanel(x_position, y_position, 100, 60, true, false);
+        drawArmoredMenuPanel(x_position, y_position, TILE_W, TILE_H, true, false);
 
         tft.setTextColor(UI_ICON, UI_FG);
-        tft.drawBitmap(x_position + 42, y_position + 10, icons[current_submenu_index],
+        tft.drawBitmap(x_position + (TILE_W - 16) / 2, y_position + 18, icons[current_submenu_index],
                        16, 16, SELECTED_ICON_COLOR);
         int textWidth = tft.textWidth(items[current_submenu_index]);
         int textX = x_position + (100 - textWidth) / 2;
@@ -1293,7 +1297,7 @@ const uint16_t icon_colors[NUM_MENU_ITEMS] = {
             int y_position = Y_START + row * Y_SPACING;
 
             if (i == last_menu_index) {
-                drawArmoredMenuPanel(x_position, y_position, 100, 60, false, false);
+                drawArmoredMenuPanel(x_position, y_position, TILE_W, TILE_H, false, false);
                 tft.setTextColor(UI_TEXT, UI_FG);
                 drawMkMainMenuIcon(main_menu_icons[last_menu_index],
                                    x_position + 50, y_position + 5,
@@ -1311,7 +1315,7 @@ const uint16_t icon_colors[NUM_MENU_ITEMS] = {
         int x_position = (column == 0) ? X_OFFSET_LEFT : X_OFFSET_RIGHT;
         int y_position = Y_START + row * Y_SPACING;
 
-        drawArmoredMenuPanel(x_position, y_position, 100, 60, true, false);
+        drawArmoredMenuPanel(x_position, y_position, TILE_W, TILE_H, true, false);
 
         tft.setTextColor(UI_ICON, UI_FG);
         drawMkMainMenuIcon(main_menu_icons[current_menu_index],
@@ -4757,12 +4761,12 @@ void handleAboutPage() {
   tft.setCursor(12, 38);
   tft.print("MK SIGNAL DIV V2.1");
 
-  tft.setTextFont(1);
+  tft.setTextFont(2);
   tft.setTextColor(UI_DIM_TEXT, UI_BG);
   tft.setCursor(12, 60);
   tft.print("1.7.2-stable-by_MK_SIGNAL_V1.90");
 
-  tft.drawFastHLine(12, 78, 216, UI_LINE);
+  tft.drawFastHLine(12, 78, TFT_WIDTH - 24, UI_LINE);
 
   // Keep translated labels on their own line. Several localized labels are
   // wider than their English key (for example Spanish "Compilacion" and the
@@ -4770,8 +4774,8 @@ void handleAboutPage() {
   // with the value. Stacked rows remain stable in every supported language.
   const int xLabel = 14;
   const int labelY = 88;
-  const int valueOffset = 14;
-  const int blockStep = 34;
+  const int valueOffset = 20;
+  const int blockStep = 48;
 
   auto drawAboutRow = [&](int y, const char* label, const char* value) {
     tft.setTextColor(UI_DIM_TEXT, UI_BG);
@@ -4792,14 +4796,14 @@ void handleAboutPage() {
   tft.setCursor(xLabel, creditsY);
   tft.print("Credits");
   tft.setTextColor(UI_TEXT, UI_BG);
-  tft.setCursor(xLabel, creditsY + 14);
+  tft.setCursor(xLabel, creditsY + 20);
   tft.print("CiferTech ESP32 DIV Project");
 
-  tft.setCursor(xLabel, creditsY + 29);
+  tft.setCursor(xLabel, creditsY + 40);
   tft.print("MK SIGNAL");
-  tft.setCursor(xLabel, creditsY + 44);
+  tft.setCursor(xLabel, creditsY + 60);
   tft.print("tyrannosaurus_pcb");
-  tft.setCursor(xLabel, creditsY + 59);
+  tft.setCursor(xLabel, creditsY + 80);
   tft.print("netcat_0");
 
   // The built-in font does not contain the Unicode black-heart glyph. Draw
@@ -4812,13 +4816,13 @@ void handleAboutPage() {
   const char* thankYou = "Thank you CiferTech for your work";
   tft.setTextColor(0xC618, UI_BG);  // light grey
   tft.setTextDatum(MC_DATUM);
-  tft.drawString(thankYou, TFT_WIDTH / 2, 282);
-  drawCreditHeart(9, 282, 0xC618);
-  drawCreditHeart(TFT_WIDTH - 9, 282, 0xC618);
+  drawPanelText(thankYou, 20, 343, TFT_WIDTH - 40, 22, true);
+  drawCreditHeart(9, 354, 0xC618);
+  drawCreditHeart(TFT_WIDTH - 9, 354, 0xC618);
   tft.setTextDatum(TL_DATUM);
 
   tft.setTextColor(UI_DIM_TEXT, UI_BG);
-  tft.setCursor(16, 304);
+  tft.setCursor(16, 390);
   tft.print("SELECT / tap to go back");
 
   while (!feature_exit_requested) {

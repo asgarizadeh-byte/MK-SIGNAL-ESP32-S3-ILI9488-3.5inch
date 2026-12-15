@@ -16,7 +16,7 @@
 namespace PacketMonitor { void ptmShutdown(); }
 #include "NrfSupervisor.h"
 
-static constexpr int kIrScreenH = 320;
+static constexpr int kIrScreenH = TFT_HEIGHT;
 
 static int irContentBottom() {
   return featureHasTouchNavBar() ? touchNavContentBottomY() : kIrScreenH;
@@ -33,7 +33,7 @@ static void irClearBody(uint16_t color = FEATURE_BG) {
 static void irClearContentFrom(int topY, uint16_t color = FEATURE_BG) {
   const int bottom = irContentBottom();
   if (bottom > topY) {
-    tft.fillRect(0, topY, 240, bottom - topY, color);
+    tft.fillRect(0, topY, TFT_WIDTH, bottom - topY, color);
   }
 }
 
@@ -81,17 +81,17 @@ static constexpr int16_t kIconSize = 16;
 
 static constexpr int kIrToolbarBottom = 36;
 static constexpr int kIrToolbarGap = 8;
-static constexpr int kIrBoxHeaderH = 15;
+static constexpr int kIrBoxHeaderH = 22;
 static constexpr int kIrStatusY = kIrToolbarBottom + kIrToolbarGap;
-static constexpr int kIrStatusBoxH = 91;
+static constexpr int kIrStatusBoxH = 134;
 static constexpr int kIrLogGap = 4;
-static constexpr int kIrLogBoxH = 49;
+static constexpr int kIrLogBoxH = 64;
 static constexpr int kIrLogBoxTop = kIrStatusY + kIrStatusBoxH + kIrLogGap;
 static constexpr int kIrLogStartY = kIrLogBoxTop + kIrBoxHeaderH;
 static constexpr int kIrLogEndY = kIrLogBoxTop + kIrLogBoxH - 2;
 static constexpr int kIrGraphTop = kIrLogBoxTop + kIrLogBoxH + 4;
 static constexpr int kIrGraphMarginX = 6;
-static constexpr int kIrLineHeight = 12;
+static constexpr int kIrLineHeight = 18;
 static constexpr int kIrStatusLineCount = 6;
 static constexpr int kIrStatusTextY = kIrStatusY + kIrBoxHeaderH;
 static constexpr int kIrMaxLogLines = 48;
@@ -440,8 +440,8 @@ static void irDrawTextBoxes() {
   tft.drawRoundRect(4, kIrLogBoxTop, tft.width() - 8, kIrLogBoxH, 3, UI_LINE);
   tft.setTextSize(1);
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-  tft.drawString("Signal Status", 8, kIrStatusY + 3);
-  tft.drawString("Activity", 8, kIrLogBoxTop + 3);
+  drawPanelText("Signal Status", 8, kIrStatusY, tft.width() - 16, kIrBoxHeaderH);
+  drawPanelText("Activity", 8, kIrLogBoxTop, tft.width() - 16, kIrBoxHeaderH);
   s_irBoxesDrawn = true;
 }
 
@@ -524,9 +524,9 @@ static void irDrawGraphChrome() {
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
   if (s_hasCapture) {
     const String title = irGraphTitle();
-    tft.drawString(title, (screenW - tft.textWidth(title)) / 2, s_irPlot.graphTop + 2);
+    drawPanelText(title, 0, s_irPlot.graphTop, screenW, 22, true);
   } else {
-    tft.drawString("Live IR Scope", (screenW - 66) / 2, s_irPlot.graphTop + 2);
+    drawPanelText("Live IR Scope", 0, s_irPlot.graphTop, screenW, 22, true);
   }
 
   s_irGraphChromeDrawn = true;
@@ -555,14 +555,14 @@ static void redrawGraphTitleOnly(bool captured) {
   (void)captured;
   if (s_irGraphChromeDrawn) {
     const int screenW = tft.width();
-    tft.fillRect(0, s_irPlot.graphTop, screenW, 12, TFT_BLACK);
+    tft.fillRect(0, s_irPlot.graphTop, screenW, 22, TFT_BLACK);
     tft.setTextSize(1);
     tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
     if (s_hasCapture) {
       const String title = irGraphTitle();
-      tft.drawString(title, (screenW - tft.textWidth(title)) / 2, s_irPlot.graphTop + 2);
+      drawPanelText(title, 0, s_irPlot.graphTop, screenW, 22, true);
     } else {
-      tft.drawString("Live IR Scope", (screenW - 66) / 2, s_irPlot.graphTop + 2);
+      drawPanelText("Live IR Scope", 0, s_irPlot.graphTop, screenW, 22, true);
     }
   }
 }
@@ -631,9 +631,9 @@ static void redrawWaveformPlotOnly() {
   tft.startWrite();
   tft.fillRect(px0, py0, pw, ph, kIrPlotBg);
 
-  const int labelY = py0 + ph - 10;
+  const int labelY = py0 + ph - 18;
   const int highY = py0 + 10;
-  const int lowY  = py0 + ph - 18;
+  const int lowY  = py0 + ph - 26;
 
   const uint32_t totalUs = irWaveTotalUs();
   if (totalUs == 0 || s_rawLen == 0) {
@@ -665,7 +665,7 @@ static void redrawWaveformPlotOnly() {
   uint32_t majorEvery = 1;
   while (tickPxFor((uint32_t)(tickUs * majorEvery)) < 36 && majorEvery < 16) majorEvery *= 2;
 
-  tft.setTextFont(1);
+  tft.setTextFont(2);
   tft.setTextColor(colText, kIrPlotBg);
   int lastLabelRight = -10000;
 
@@ -681,7 +681,7 @@ static void redrawWaveformPlotOnly() {
     uint32_t ms = (t + panUs) / 1000;
     char buf[10];
     snprintf(buf, sizeof(buf), "%lums", (unsigned long)ms);
-    int tw = tft.textWidth(buf, 1);
+    int tw = tft.textWidth(buf, 2);
     int lx = x - (tw / 2);
     if (lx < px0) lx = px0;
     if (lx + tw > (px0 + pw)) lx = (px0 + pw) - tw;
@@ -795,8 +795,8 @@ static void irRestoreChrome() {
   }
 
   irRedrawNavChrome();
-  tft.drawFastHLine(0, kToolbarY, 240, UI_LINE);
-  tft.drawFastHLine(0, kToolbarY + kToolbarH, 240, UI_LINE);
+  tft.drawFastHLine(0, kToolbarY, TFT_WIDTH, UI_LINE);
+  tft.drawFastHLine(0, kToolbarY + kToolbarH, TFT_WIDTH, UI_LINE);
 }
 
 static String getUserInputName() {
@@ -902,9 +902,9 @@ static void handleTouchNavButtons() {
 
 static void runUI() {
   static constexpr int kIconBackX = 10;
-  static constexpr int kIconZoomOutX = 130;
-  static constexpr int kIconZoomInX = 170;
-  static constexpr int kIconAutoX = 210;
+  static constexpr int kIconZoomOutX = TFT_WIDTH - 114;
+  static constexpr int kIconZoomInX = TFT_WIDTH - 74;
+  static constexpr int kIconAutoX = TFT_WIDTH - 34;
   static int iconY = kToolbarY;
 
   if (!s_uiDrawn) {
@@ -913,7 +913,7 @@ static void runUI() {
     tft.setCursor(35, kToolbarY + 4);
     tft.print("IR Record");
 
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
     tft.fillRect(160, kToolbarY, 80, kToolbarH, DARK_GRAY);
 
     drawToolbarIcon(kIconBackX, iconY, bitmap_icon_go_back, UI_ICON);
@@ -923,7 +923,7 @@ static void runUI() {
     }
     drawToolbarIcon(kIconAutoX, iconY, bitmap_icon_random, UI_ICON);
 
-    tft.drawFastHLine(0, kToolbarY + kToolbarH, 240, UI_LINE);
+    tft.drawFastHLine(0, kToolbarY + kToolbarH, TFT_WIDTH, UI_LINE);
     s_uiDrawn = true;
   }
 
@@ -1267,8 +1267,8 @@ void loop() {
   maintainTouchNavBar();
   runUI();
   if (s_uiDrawn) {
-    tft.drawFastHLine(0, kToolbarY, 240, UI_LINE);
-    tft.drawFastHLine(0, kToolbarY + kToolbarH, 240, UI_LINE);
+    tft.drawFastHLine(0, kToolbarY, TFT_WIDTH, UI_LINE);
+    tft.drawFastHLine(0, kToolbarY + kToolbarH, TFT_WIDTH, UI_LINE);
   }
   handleTouchNavButtons();
 
@@ -1391,21 +1391,21 @@ static int yshift = 16;
 
 static constexpr uint8_t ITEMS_PER_PAGE = 7;
 static constexpr int LIST_X = 10;
-static constexpr int LIST_W = 220;
+static constexpr int LIST_W = TFT_WIDTH - 2 * LIST_X;
 static constexpr int HEADER_Y = 50;
-static constexpr int HEADER_H = 14;
+static constexpr int HEADER_H = 26;
 static constexpr int LIST_Y = HEADER_Y + HEADER_H + 2;
-static constexpr int ROW_H  = 18;
+static constexpr int ROW_H  = 26;
 static constexpr int UI_GAP_Y = 6;
-static constexpr int DETAIL_LINE_H = 14;
+static constexpr int DETAIL_LINE_H = 20;
 static constexpr int DETAIL_LINE_GAP = 3;
 static constexpr int DETAIL_LINE_STEP = DETAIL_LINE_H + DETAIL_LINE_GAP;
 static constexpr int DETAIL_LINES = 4;
 static constexpr int DETAIL_CONTENT_H = DETAIL_LINE_STEP * (DETAIL_LINES - 1) + DETAIL_LINE_H;
 static constexpr int DETAIL_LABEL_X = LIST_X;
-static constexpr int DETAIL_VALUE_X = 50;
-static constexpr int DETAIL_COL2_LABEL_X = 130;
-static constexpr int DETAIL_COL2_VALUE_X = 165;
+static constexpr int DETAIL_VALUE_X = 66;
+static constexpr int DETAIL_COL2_LABEL_X = 188;
+static constexpr int DETAIL_COL2_VALUE_X = 236;
 
 static int profileBottomY() {
   return irContentBottom();
@@ -1592,7 +1592,6 @@ static void ensurePageCache() {
 
 static void drawHeaderLine() {
   tft.fillRect(LIST_X, HEADER_Y, LIST_W, HEADER_H, FEATURE_BG);
-  tft.setCursor(LIST_X, HEADER_Y);
   tft.setTextColor(UI_ICON, FEATURE_BG);
   tft.printf("Profile %d/%d", (int)currentIndex + 1, (int)irTotal);
 }
@@ -1607,6 +1606,7 @@ static void drawRow(uint16_t pageStart, uint8_t row) {
   uint16_t fg = isSel ? UI_ICON : UI_TEXT;
   tft.fillRect(LIST_X, y, LIST_W, ROW_H - 1, bg);
   tft.setTextColor(fg, bg);
+  tft.setTextFont(2);
   tft.setCursor(LIST_X, y + 4);
   tft.printf("%2d. ", (int)idx + 1);
 
@@ -1622,12 +1622,14 @@ static void drawRow(uint16_t pageStart, uint8_t row) {
     decode_type_t dt = (decode_type_t)cachedPage[row].decodeType;
     String ty = String(typeToString(dt));
     if (ty.length() > 6) ty = ty.substring(0, 6);
-    int tw = tft.textWidth(ty, 1);
+    int tw = tft.textWidth(ty, 2);
+    drawPanelText(nm, LIST_X + 40, y, LIST_W - tw - 52, ROW_H - 1);
     tft.setCursor(LIST_X + LIST_W - 4 - tw, y + 4);
     tft.print(ty);
   } else {
     tft.print("<?>");
   }
+  tft.setTextFont(1);
 }
 
 static void drawListPage(uint16_t pageStart) {
@@ -1660,6 +1662,7 @@ static void drawDetails() {
   }
 
   decode_type_t dt = (decode_type_t)selectedHeader.decodeType;
+  tft.setTextFont(2);
   tft.setCursor(DETAIL_LABEL_X, dy);
   tft.print("Type:");
   tft.setCursor(DETAIL_VALUE_X, dy);
@@ -1835,7 +1838,6 @@ static void deleteProfile(uint16_t idx) {
   String path = irFiles[idx];
   if (!SD.remove(path)) {
     irClearContentFrom(40, FEATURE_BG);
-    tft.setCursor(10, 30 + yshift);
     tft.setTextColor(UI_WARN, FEATURE_BG);
     tft.print("Delete FAILED");
     tft.setCursor(10, 45 + yshift);
@@ -1869,12 +1871,12 @@ static void runUI() {
 
   if (!uiDrawn) {
 
-    tft.fillRect(0, 20, 240, 20, UI_FG);
-    tft.drawLine(0, 20, 240, 20, UI_LINE);
+    tft.fillRect(0, 20, TFT_WIDTH, 20, UI_FG);
+    tft.drawLine(0, 20, TFT_WIDTH, 20, UI_LINE);
     for (int i = 0; i < ICON_NUM; i++) {
       if (icons[i]) drawToolbarIcon(iconX[i], iconY, icons[i], UI_ICON);
     }
-    tft.drawLine(0, 20 + 16, 240, 20 + 16, UI_LINE);
+    tft.drawLine(0, 20 + 16, TFT_WIDTH, 20 + 16, UI_LINE);
     uiDrawn = true;
   }
 
@@ -1990,8 +1992,8 @@ void loop() {
   maintainTouchNavBar();
   runUI();
   if (uiDrawn) {
-    tft.drawFastHLine(0, 20, 240, UI_LINE);
-    tft.drawFastHLine(0, 40, 240, UI_LINE);
+    tft.drawFastHLine(0, 20, TFT_WIDTH, UI_LINE);
+    tft.drawFastHLine(0, 40, TFT_WIDTH, UI_LINE);
   }
   handleTouchNavButtons();
 
@@ -2058,18 +2060,18 @@ static constexpr int kToolbarBottom = kToolbarY + kToolbarH;
 static constexpr int kBodyTop = kToolbarBottom + 1;
 
 static constexpr int kPadX = 10;
-static constexpr int kListW = 220;
-static constexpr int kDetailLineH = 14;
+static constexpr int kListW = TFT_WIDTH - 2 * kPadX;
+static constexpr int kDetailLineH = 20;
 static constexpr int kDetailLineGap = 3;
 static constexpr int kDetailLineStep = kDetailLineH + kDetailLineGap;
-static constexpr int kDetailValueX = 50;
-static constexpr int kDetailCol2LabelX = 138;
-static constexpr int kDetailCol2ValueX = 173;
+static constexpr int kDetailValueX = 66;
+static constexpr int kDetailCol2LabelX = 190;
+static constexpr int kDetailCol2ValueX = 232;
 
 static constexpr int kInfoBoxX = 4;
-static constexpr int kInfoBoxW = 232;
+static constexpr int kInfoBoxW = TFT_WIDTH - 2 * kInfoBoxX;
 static constexpr int kInfoBoxRight = kInfoBoxX + kInfoBoxW;
-static constexpr int kInfoBoxHeaderH = 15;
+static constexpr int kInfoBoxHeaderH = 22;
 static constexpr int kInfoLines = 3;
 static constexpr int kInfoContentH = kDetailLineStep * (kInfoLines - 1) + kDetailLineH;
 static constexpr int kInfoBoxY = kBodyTop + 6;
@@ -2078,12 +2080,12 @@ static constexpr int kInfoTextY = kInfoBoxY + kInfoBoxHeaderH + 2;
 static constexpr int kRemoteKeysTop = kInfoBoxY + kInfoBoxH + 10;
 
 static constexpr int kBrowseHeaderY = kToolbarBottom + 8;
-static constexpr int kBrowseHeaderH = 14;
+static constexpr int kBrowseHeaderH = 22;
 static constexpr int kListY = kBrowseHeaderY + kBrowseHeaderH + 2;
 
 static constexpr int kIconBackX = 10;
-static constexpr int kIconBrowseX = 170;
-static constexpr int kIconReloadX = 210;
+static constexpr int kIconBrowseX = TFT_WIDTH - 74;
+static constexpr int kIconReloadX = TFT_WIDTH - 34;
 
 enum KeyId : uint8_t {
   Power = 0,
@@ -2612,8 +2614,8 @@ static void openCategoryBrowser();
 static void reloadUniversalProfiles();
 
 static void drawToolbar() {
-  tft.fillRect(0, kToolbarY, 240, kToolbarH, UI_FG);
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.fillRect(0, kToolbarY, TFT_WIDTH, kToolbarH, UI_FG);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   drawToolbarIcon(kIconBackX, kToolbarY, bitmap_icon_go_back, UI_ICON);
 
   if (s_screen == Screen::Remote) {
@@ -2621,15 +2623,15 @@ static void drawToolbar() {
     drawToolbarIcon(kIconReloadX, kToolbarY, bitmap_icon_undo, UI_ICON);
   }
 
-  tft.drawFastHLine(0, kToolbarBottom, 240, UI_LINE);
+  tft.drawFastHLine(0, kToolbarBottom, TFT_WIDTH, UI_LINE);
 }
 
 static void drawInfoPanel() {
   const int panelH = kRemoteKeysTop - kBodyTop;
-  tft.fillRect(0, kBodyTop, 240, panelH, FEATURE_BG);
+  tft.fillRect(0, kBodyTop, TFT_WIDTH, panelH, FEATURE_BG);
 
   tft.drawRoundRect(kInfoBoxX, kInfoBoxY, kInfoBoxW, kInfoBoxH, 3, UI_LINE);
-  tft.setTextFont(1);
+  tft.setTextFont(2);
   tft.setTextSize(1);
   tft.setTextColor(UI_DIM_TEXT, FEATURE_BG);
   tft.drawString("Profile", kInfoBoxX + 4, kInfoBoxY + 3);
@@ -2680,8 +2682,8 @@ static void drawInfoPanel() {
 }
 
 static void drawBrowseHeader() {
-  tft.fillRect(0, kBodyTop, 240, kListY - kBodyTop, FEATURE_BG);
-  tft.setTextFont(1);
+  tft.fillRect(0, kBodyTop, TFT_WIDTH, kListY - kBodyTop, FEATURE_BG);
+  tft.setTextFont(2);
   tft.setTextSize(1);
   tft.setTextColor(UI_ICON, FEATURE_BG);
   tft.setCursor(kPadX, kBrowseHeaderY);
@@ -2776,7 +2778,7 @@ static void rebuildFilteredProfiles() {
   s_browseVersion++;
 }
 
-static constexpr int LIST_ROW_H = 18;
+static constexpr int LIST_ROW_H = 34;
 
 static int listTopY() { return kListY; }
 static int universalContentBottom() { return irContentBottom(); }
@@ -2792,13 +2794,13 @@ static void drawListRow(int y, const String& left, const String& right, bool sel
   uint16_t bg = selected ? UI_FG : FEATURE_BG;
   uint16_t fg = selected ? UI_ICON : UI_TEXT;
   tft.fillRect(kPadX, y, kListW, LIST_ROW_H - 1, bg);
-  tft.setTextFont(1);
+  tft.setTextFont(2);
   tft.setTextColor(fg, bg);
   tft.setCursor(kPadX, y + 4);
   tft.print(truncateWithEllipsis(left, kListW - 4));
   if (right.length()) {
-    int tw = tft.textWidth(right, 1);
-    tft.setCursor(kPadX + kListW - tw, y + 4);
+    int tw = tft.textWidth(right, 2);
+    tft.setCursor(kPadX + kListW - tw, y + (LIST_ROW_H - 16) / 2);
     tft.print(right);
   }
 }
@@ -2823,7 +2825,7 @@ static void drawListScreen(const std::vector<String>& items) {
       (s_lastSel < 0);
 
   if (needFull) {
-    tft.fillRect(0, listTopY(), 240, universalContentBottom() - listTopY(), FEATURE_BG);
+    tft.fillRect(0, listTopY(), TFT_WIDTH, universalContentBottom() - listTopY(), FEATURE_BG);
     for (int r = 0; r < rows; r++) {
       int idx = pageStart + r;
       if (idx >= total) break;
@@ -2885,7 +2887,7 @@ static void layoutKeyButtons() {
   const int bottomY = universalContentBottom() - 6;
 
   const int gap = 6;
-  const int topBtnH = 34;
+  const int topBtnH = 48;
   const int topBtnW = (kInfoBoxW - 2 * gap) / 3;
   const int yTop = topY;
   const int x0 = kInfoBoxX;
@@ -2897,10 +2899,10 @@ static void layoutKeyButtons() {
 
   const int yMidTop = yTop + topBtnH + 8;
   const int midH = bottomY - yMidTop;
-  const int rockerW = 54;
-  const int rockerH = 72;
-  const int dpadSize = 92;
-  const int dpadX = (240 - dpadSize) / 2;
+  const int rockerW = 66;
+  const int rockerH = 144;
+  const int dpadSize = 160;
+  const int dpadX = (TFT_WIDTH - dpadSize) / 2;
   const int dpadY = yMidTop + (midH - dpadSize) / 2;
 
   const int volX = kInfoBoxX;
@@ -2924,16 +2926,16 @@ static void layoutKeyButtons() {
 
 static void drawKeys() {
   layoutKeyButtons();
-  tft.fillRect(0, kRemoteKeysTop, 240, universalContentBottom() - kRemoteKeysTop, FEATURE_BG);
+  tft.fillRect(0, kRemoteKeysTop, TFT_WIDTH, universalContentBottom() - kRemoteKeysTop, FEATURE_BG);
 
   if (s_profiles.empty()) {
-    tft.setTextFont(1);
+    tft.setTextFont(2);
     tft.setTextColor(UI_TEXT, FEATURE_BG);
     tft.setCursor(kPadX, kRemoteKeysTop + 12);
     tft.print("Add SD profiles:");
-    tft.setCursor(kPadX, kRemoteKeysTop + 26);
+    tft.setCursor(kPadX, kRemoteKeysTop + 36);
     tft.print("/ir_profiles.json");
-    tft.setCursor(kPadX, kRemoteKeysTop + 40);
+    tft.setCursor(kPadX, kRemoteKeysTop + 60);
     tft.print("or /ir_profiles/*.json");
     return;
   }

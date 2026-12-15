@@ -3329,12 +3329,12 @@ void soundPoll() {
 
 namespace AppSettingsUI {
 
-static const int SCREEN_W = 240;
+static const int SCREEN_W = TFT_WIDTH;
 static const int BAR_H    = 22;
 static const int TITLE_Y  = BAR_H + 4;
-static const int TITLE_H  = 16;
-static const int ROW_H    = 28;
-static const int GAP_Y    = 3;
+static const int TITLE_H  = 28;
+static const int ROW_H    = 46;
+static const int GAP_Y    = 4;
 static const int PAD_X    = 12;
 static const int LABEL_W  = 92;
 static const int RADIUS   = 8;
@@ -4115,7 +4115,7 @@ namespace NrfTuningUI {
 struct NrfRect { int x, y, w, h; };
 
 static constexpr int kRowX = 10;
-static constexpr int kRowW = 220;
+static constexpr int kRowW = TFT_WIDTH - 2 * kRowX;
 static constexpr int kRowH = 58;
 static constexpr int kRowY = 62;
 
@@ -4160,8 +4160,7 @@ static void drawRow() {
 
 static void drawInfo() {
   const int y = kRowY + kRowH + 16;
-  tft.fillRect(0, y, tft.width(), 62, UI_BG);
-  tft.setTextFont(1);
+  tft.fillRect(0, y, tft.width(), 100, UI_BG);
   tft.setTextColor(UI_DIM_TEXT, UI_BG);
   tft.setCursor(12, y + 3);
   tft.print("2: always use NRF1 + NRF2");
@@ -4601,7 +4600,7 @@ static void drawHeader(const char* title) {
   tft.setCursor(8, y0 + 4);
   tft.print(title);
 
-  tft.setTextFont(1);
+  tft.setTextFont(2);
   tft.setTextColor(UI_TEXT, FEATURE_BG);
   String pathLine = ellipsize(cwd, w - 16, 1);
   tft.setCursor(8, y0 + 24);
@@ -4611,10 +4610,10 @@ static void drawHeader(const char* title) {
     ? String("0/0")
     : String(sel + 1) + "/" + String((int)entries.size());
   String left = String("Items: ") + String((int)entries.size());
-  int rightW = tft.textWidth(right, 1);
-  tft.setCursor(8, y0 + 40);
+  int rightW = tft.textWidth(right, 2);
+  tft.setCursor(8, y0 + 46);
   tft.print(left);
-  tft.setCursor(w - 8 - rightW, y0 + 40);
+  tft.setCursor(w - 8 - rightW, y0 + 46);
   tft.print(right);
 
   tft.drawLine(0, y0 + HEADER_H, w, y0 + HEADER_H, UI_LINE);
@@ -4626,11 +4625,11 @@ static void drawHeaderSelCounter() {
   String right = entries.empty()
     ? String("0/0")
     : String(sel + 1) + "/" + String((int)entries.size());
-  int rightW = tft.textWidth(right, 1);
-  tft.fillRect(w - 8 - max(rightW, 40), y0 + 38, max(rightW, 40) + 4, 14, FEATURE_BG);
-  tft.setTextFont(1);
+  int rightW = tft.textWidth(right, 2);
+  tft.fillRect(w / 2, y0 + 45, w / 2, 18, FEATURE_BG);
+  tft.setTextFont(2);
   tft.setTextColor(UI_TEXT, FEATURE_BG);
-  tft.setCursor(w - 8 - rightW, y0 + 40);
+  tft.setCursor(w - 8 - rightW, y0 + 46);
   tft.print(right);
 }
 
@@ -4643,7 +4642,7 @@ static void drawListRow(int idx, int y, int rowH, bool selected) {
   tft.fillRect(x, y, w, rowH - 1, bg);
   tft.drawLine(x, y + rowH - 1, x + w, y + rowH - 1, UI_LINE);
 
-  tft.setTextFont(1);
+  tft.setTextFont(2);
   tft.setTextColor(fg, bg);
   String label = entries[idx].name;
   if (entries[idx].isDir && !entries[idx].isUp) label = label + "/";
@@ -4835,20 +4834,20 @@ static void drawInfoPage() {
 
   tft.setCursor(8, top + 34);
   tft.print("Type:");
-  tft.setCursor(70, top + 34);
+  tft.setCursor(70, top + 76);
   tft.print(e.isDir ? "Folder" : "File");
 
   if (!e.isDir) {
-    tft.setCursor(8, top + 58);
+    tft.setCursor(8, top + 104);
     tft.print("Size:");
-    tft.setCursor(70, top + 58);
+    tft.setCursor(70, top + 104);
     tft.print(String(e.size) + " B");
   }
 
-  tft.setTextFont(1);
-  tft.setCursor(8, top + 88);
+  tft.setTextFont(2);
+  tft.setCursor(8, top + 136);
   tft.print("Path:");
-  tft.setCursor(8, top + 102);
+  tft.setCursor(8, top + 158);
   tft.print(e.path);
 
   sdFmRestoreNavChrome();
@@ -4885,9 +4884,9 @@ static void drawConfirmDeletePage() {
 
   if (!entries.empty()) {
     const Entry& e = entries[sel];
-    tft.setTextFont(1);
+    tft.setTextFont(2);
     tft.setTextColor(UI_TEXT, COL_BG);
-    tft.drawCentreString(e.name.c_str(), tft.width()/2, top + 48, 1);
+    drawSdName(e.name, 8, top + 48, tft.width() - 16, 36, true);
   }
 
   sdFmRestoreNavChrome();

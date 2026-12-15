@@ -131,7 +131,7 @@ constexpr int kGfxTop = 22;
 constexpr int kMaxSatRows = 48;
 constexpr int kSnrBarMax = 50;
 
-constexpr int kSkyRDefault = 52;
+constexpr int kSkyRDefault = 74;
 constexpr int kSkyCyDefault = 110;
 constexpr int kSkyCyBig = 118;
 constexpr int kSkyRBig = 70;
@@ -140,10 +140,10 @@ constexpr int kListRowsVisible = 9;
 constexpr int kUiPad = 5;
 constexpr int kUiGap = 3;
 constexpr int kHeaderY = 2;
-constexpr int kTabsY = 24;
-constexpr int kCardsY = 46;
-constexpr int kCardH = 29;
-constexpr int kBodyTop = 82;
+constexpr int kTabsY = 38;
+constexpr int kCardsY = 72;
+constexpr int kCardH = 56;
+constexpr int kBodyTop = 138;
 
 constexpr uint32_t kNavCooldownMs = 520;
 
@@ -672,7 +672,7 @@ void drawFixBadgeGx(Gfx& g, const int PW, int x, int y) {
           (gsaFixMode == 2) ? "FIX 2D" : "FIX";
   }
 
-  g.setTextFont(1);
+  g.setTextFont(2);
   g.setTextSize(1);
   g.setTextDatum(TL_DATUM);
   g.setTextColor(fg, FEATURE_BG);
@@ -776,7 +776,7 @@ void drawSkyPlotGx(Gfx& g, int cx, int cy, int R) {
 
 template<typename Gfx>
 void drawLegendStripGx(Gfx& g, const int PW, int y) {
-  g.setTextFont(1);
+  g.setTextFont(2);
   g.setTextSize(1);
   g.setTextDatum(TL_DATUM);
 
@@ -789,8 +789,8 @@ void drawLegendStripGx(Gfx& g, const int PW, int y) {
   int x = 4;
   for (unsigned i = 0; i < ARRAY_SIZE(items); ++i) {
     uint16_t c = baseColorForSystem(items[i].sys);
-    g.fillRect(x, y + 1, 7, 7, c);
-    g.drawRect(x, y + 1, 7, 7, UI_LINE);
+    g.fillRect(x, y + 4, 7, 7, c);
+    g.drawRect(x, y + 4, 7, 7, UI_LINE);
     g.setTextColor(UI_DIM_TEXT, FEATURE_BG);
     g.drawString(items[i].name, x + 9, y);
     x += 36;
@@ -807,9 +807,9 @@ template<typename Gfx>
 void drawSnrTableGx(Gfx& g, const int PW, const int PH, int yStart, int maxRows,
                     int startIdx, int footerReserve) {
   sortRowsBySnr();
-  const int barX = 54;
+  const int barX = 68;
   const int barW = PW - barX - 30;
-  const int rowH = 13;
+  const int rowH = 23;
 
   int y = yStart;
   int drawn = 0;
@@ -823,7 +823,7 @@ void drawSnrTableGx(Gfx& g, const int PW, const int PH, int yStart, int maxRows,
     snprintf(tag, sizeof(tag), "%s%02u", systemShortTag(rows[i].system),
              (unsigned)rows[i].prn);
 
-    g.setTextFont(1);
+    g.setTextFont(2);
     g.setTextSize(1);
     g.setTextDatum(TL_DATUM);
     g.setTextColor(snrTint(baseColorForSystem(rows[i].system), rows[i].snr),
@@ -836,12 +836,12 @@ void drawSnrTableGx(Gfx& g, const int PW, const int PH, int yStart, int maxRows,
     }
     int fill = (barW * snr) / kSnrBarMax;
 
-    g.fillRect(barX, y + 2, barW, 8, UI_LINE);
+    g.fillRect(barX, y + 3, barW, 11, UI_LINE);
     if (fill > 0) {
       uint16_t bc = baseColorForSystem(rows[i].system);
-      g.fillRect(barX, y + 2, fill, 8, snrTint(bc, rows[i].snr));
+      g.fillRect(barX, y + 3, fill, 11, snrTint(bc, rows[i].snr));
       if (rows[i].inSolution) {
-        g.drawRect(barX, y + 2, fill, 8, WHITE);
+        g.drawRect(barX, y + 3, fill, 11, WHITE);
       }
     }
 
@@ -871,17 +871,18 @@ void drawMetricCardGx(Gfx& g, int x, int y, int w, const char* label,
                       const char* value, uint16_t valueColor,
                       const char* value2 = nullptr) {
   drawPanelFrameGx(g, x, y, w, kCardH, UI_LINE);
-  g.setTextFont(1);
+  g.setTextFont(2);
   g.setTextSize(1);
   g.setTextDatum(TL_DATUM);
   g.setTextColor(UI_DIM_TEXT, FEATURE_BG);
   g.drawString(label, x + 4, y + 2);
   g.setTextColor(valueColor, FEATURE_BG);
+  if (g.textWidth(value, 2) > w - 8 || (value2 && g.textWidth(value2, 2) > w - 8)) g.setTextFont(1);
   if (value2 != nullptr && value2[0] != '\0') {
-    g.drawString(value, x + 4, y + 11);
-    g.drawString(value2, x + 4, y + 19);
+    g.drawString(value, x + 4, y + 19);
+    g.drawString(value2, x + 4, y + 36);
   } else {
-    g.drawString(value, x + 4, y + 15);
+    g.drawString(value, x + 4, y + 28);
   }
 }
 
@@ -891,7 +892,7 @@ void drawModeTabsGx(Gfx& g, int x0, int x1, int x2, int colW, int y) {
   const char* labels[] = {"Split", "Sky", "Signals"};
   const int xs[3] = {x0, x1, x2};
   const int active = (int)viewMode;
-  constexpr int tabH = 15;
+  constexpr int tabH = 28;
 
   for (int i = 0; i < 3; ++i) {
     const int x = xs[i];
@@ -901,7 +902,7 @@ void drawModeTabsGx(Gfx& g, int x0, int x1, int x2, int colW, int y) {
     uint16_t fg = selected ? WHITE : UI_DIM_TEXT;
     g.fillRoundRect(x, y, colW, tabH, 5, fill);
     g.drawRoundRect(x, y, colW, tabH, 5, selected ? UI_OK : UI_LINE);
-    g.setTextFont(1);
+    g.setTextFont(2);
     g.setTextSize(1);
     g.setTextDatum(MC_DATUM);
     g.setTextColor(fg, fill);
@@ -1112,7 +1113,7 @@ void renderPanelGx(Gfx& g) {
   const bool staleGsv =
       (lastGsvMs != 0) && (((uint32_t)(now - lastGsvMs)) > 8000);
 
-  g.setTextFont(2);
+  g.setTextFont(4);
   g.setTextSize(1);
   g.setTextDatum(TL_DATUM);
   g.setTextColor(UI_TEXT, FEATURE_BG);
@@ -1120,12 +1121,12 @@ void renderPanelGx(Gfx& g) {
 
   drawModeTabsGx(g, cardX0, cardX1, cardX2, cardW, kTabsY);
 
-  drawFixBadgeGx(g, PW, PW - 48, 5);
+  drawFixBadgeGx(g, PW, PW - 62, 1);
 
   if (staleGsv) {
     g.setTextDatum(TR_DATUM);
     g.setTextColor(UI_WARN, FEATURE_BG);
-    g.drawString("no GSV", PW - 5, 16);
+    g.drawString("no GSV", PW - 5, 19);
     g.setTextDatum(TL_DATUM);
   }
 
@@ -1133,10 +1134,10 @@ void renderPanelGx(Gfx& g) {
     skyCy = 139;
     skyR = 74;
     g.setTextDatum(TL_DATUM);
-    g.setTextFont(1);
+    g.setTextFont(2);
     g.setTextSize(1);
     g.setTextColor(UI_DIM_TEXT, FEATURE_BG);
-    g.drawString("Center=overhead  Edge=horizon", kUiPad, kBodyTop - 39);
+    g.drawString("Center=overhead  Edge=horizon", kUiPad, kTabsY + 36);
 
     drawSkyPlotGx(g, PW / 2, skyCy, skyR);
     drawLegendStripGx(g, PW, skyCy + skyR + 16);
@@ -1166,13 +1167,13 @@ void renderPanelGx(Gfx& g) {
              inFix);
     drawMetricCardGx(g, cardX2, kCardsY, cardW, "FIX", countBuf, UI_ACCENT);
 
-    g.setTextFont(1);
+    g.setTextFont(2);
     g.setTextSize(1);
     g.setTextDatum(TL_DATUM);
     g.setTextColor(UI_TEXT, FEATURE_BG);
     g.drawString("Strongest signals", kUiPad, kBodyTop);
 
-    drawSnrTableGx(g, PW, PH, kBodyTop + 15, kListRowsVisible - 2,
+    drawSnrTableGx(g, PW, PH, kBodyTop + 24, kListRowsVisible,
                    listScroll, footerReserve);
 
   } else {
@@ -1203,13 +1204,13 @@ void renderPanelGx(Gfx& g) {
     if (!isnan(navLat) && !isnan(navLon)) {
       char posBuf[40];
       snprintf(posBuf, sizeof(posBuf), "%.4f  %.4f", navLat, navLon);
-      g.setTextFont(1);
+      g.setTextFont(2);
       g.setTextSize(1);
       g.setTextDatum(TL_DATUM);
       g.setTextColor(UI_DIM_TEXT, FEATURE_BG);
       g.drawString(posBuf, kUiPad, kBodyTop - 3);
     } else {
-      g.setTextFont(1);
+      g.setTextFont(2);
       g.setTextSize(1);
       g.setTextDatum(TL_DATUM);
       g.setTextColor(UI_DIM_TEXT, FEATURE_BG);
@@ -1226,7 +1227,7 @@ void renderPanelGx(Gfx& g) {
       legendY = PH - 74;
     }
     drawLegendStripGx(g, PW, legendY);
-    drawSnrTableGx(g, PW, PH, legendY + 13, 2, 0, footerH);
+    drawSnrTableGx(g, PW, PH, legendY + 21, 2, 0, footerReserve);
   }
 
   drawFooterHintGx(g, PW, PH, footerH);
@@ -1243,7 +1244,7 @@ void redrawFeaturePanel(bool statusBarForceFull) {
   // A TFT viewport gives renderPanelGx the exact expected geometry without any
   // heap allocation, so there is no BUFFER INITIALIZATION failure path.
   const int screenW = tft.width();
-  const int panelH = tft.height() - kGfxTop;
+  const int panelH = (featureHasTouchNavBar() ? touchNavContentBottomY() : tft.height()) - kGfxTop;
   tft.setViewport(0, kGfxTop, screenW, panelH, true);
   renderPanelGx(tft);
   tft.resetViewport();
@@ -1535,7 +1536,7 @@ static void wardDrawSetHeader(int pad, int cardW, const WardSetLayout& layout) {
                  kWardCardIconSz, UI_ICON);
   tft.setTextFont(1);
   tft.setTextColor(UI_TEXT, UI_FG);
-  tft.drawString("Setup", textX, textY);
+  drawPanelText("Setup", textX, layout.headerY, cardW - 36, kWSetHeaderH);
 }
 
 static void wardDrawSetInlineCard(int pad, int cardW, int cardY, const char* label,
@@ -1546,10 +1547,10 @@ static void wardDrawSetInlineCard(int pad, int cardW, int cardY, const char* lab
   tft.setTextFont(1);
   tft.setTextColor(UI_ICON, UI_FG);
   tft.setTextDatum(TL_DATUM);
-  tft.drawString(label, pad + 4, textY);
+  drawPanelText(label, pad + 5, cardY, cardW / 2 - 8, kWSetCardH);
   tft.setTextDatum(TR_DATUM);
   tft.setTextColor(valueColor, UI_FG);
-  tft.drawString(value ? value : "", pad + cardW - 4, cardY + kWSetCardH / 2);
+  drawPanelText(value ? value : "", pad + cardW / 2, cardY, cardW / 2 - 6, kWSetCardH, true);
   tft.setTextDatum(TL_DATUM);
 }
 
@@ -1820,7 +1821,7 @@ static WardSetSnap s_wardSetSnap = {false, 0, 0, WardRadioMode::Both};
 /** Bottom panel on main ward screen: rolling lines (newest at bottom). */
 static constexpr int kWardLogLines = 8;
 static constexpr int kWardLogCols = 34;
-static constexpr int kWardLogLineH = 11;
+static constexpr int kWardLogLineH = 18;
 static char s_wardLog[kWardLogLines][kWardLogCols + 1];
 static bool s_wardLogGreen[kWardLogLines];
 static bool s_wardLogDirty = false;
@@ -2449,7 +2450,7 @@ static void wardDrawBody(uint32_t linesWr, uint32_t scans, const char* path, boo
         continue;
       }
       tft.setTextColor(snapGreen[src] ? UI_OK : UI_DIM_TEXT, UI_FG);
-      tft.drawString(snap[src], lx, ty);
+      drawPanelText(snap[src], lx, ty, tft.width() - 2 * lx, kWardLogLineH);
     }
     taskENTER_CRITICAL(&s_wardLogMux);
     if (s_wardLogGen == genSnap) {
