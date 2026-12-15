@@ -23,11 +23,11 @@ constexpr uint8_t PIN_MAX_LENGTH = 8;
 constexpr int KEY_COLS = 3;
 constexpr int KEY_ROWS = 4;
 constexpr int KEY_X = 16;
-constexpr int KEY_Y = 104;
-constexpr int KEY_W = 64;
-constexpr int KEY_H = 44;
+constexpr int KEY_Y = 116;
+constexpr int KEY_W = (TFT_WIDTH - 2 * KEY_X - 16) / KEY_COLS;
+constexpr int KEY_H = 68;
 constexpr int KEY_GAP_X = 8;
-constexpr int KEY_GAP_Y = 5;
+constexpr int KEY_GAP_Y = 10;
 
 struct __attribute__((packed)) PinRecord {
   uint32_t magic;
@@ -189,7 +189,7 @@ static void drawStatus(const char* status, uint16_t color) {
   tft.setTextDatum(MC_DATUM);
   tft.setTextFont(1);
   tft.setTextColor(color, UI_BG);
-  tft.drawString(status ? status : "", TFT_WIDTH / 2, 56);
+  drawPanelText(status ? status : "", 12, 45, TFT_WIDTH - 24, 22, true);
   tft.setTextDatum(TL_DATUM);
 }
 
@@ -200,7 +200,7 @@ static void drawPinPad(const char* title, const char* status, const PinEntry& en
   tft.setTextDatum(MC_DATUM);
   tft.setTextFont(2);
   tft.setTextColor(UI_TEXT, UI_FG);
-  tft.drawString(title, TFT_WIDTH / 2, 20);
+  drawPanelText(title, 36, 5, TFT_WIDTH - 72, 30, true, 4);
   if (allowCancel) {
     tft.setTextDatum(ML_DATUM);
     tft.setTextColor(UI_WARN, UI_FG);
@@ -354,7 +354,7 @@ static void drawResult(const char* title, const char* message, uint16_t color) {
   tft.drawString(title, TFT_WIDTH / 2, 166);
   tft.setTextFont(1);
   tft.setTextColor(UI_TEXT, UI_FG);
-  tft.drawString(message, TFT_WIDTH / 2, 195);
+  drawPanelText(message, 12, 184, TFT_WIDTH - 24, 22, true);
   tft.setTextDatum(TL_DATUM);
 }
 
@@ -364,21 +364,23 @@ static bool waitManageAction(bool currentlyEnabled) {
   tft.setTextDatum(MC_DATUM);
   tft.setTextFont(2);
   tft.setTextColor(UI_TEXT, UI_FG);
-  tft.drawString(tr("PIN Device Lock"), TFT_WIDTH / 2, 22);
+  drawPanelText(tr("PIN Device Lock"), 12, 5, TFT_WIDTH - 24, 34, true, 4);
   drawArmoredMenuPanel(18, 68, TFT_WIDTH - 36, 72, false, false);
   tft.setTextFont(2);
   tft.setTextColor(currentlyEnabled ? UI_OK : UI_DIM_TEXT, UI_FG);
   tft.drawString(currentlyEnabled ? tr("Lock is enabled") : tr("Lock is disabled"),
                  TFT_WIDTH / 2, 104);
 
-  const int y = 220;
-  drawArmoredMenuPanel(14, y, 96, 52, false, false);
-  drawArmoredMenuPanel(130, y, 96, 52, true, false);
-  tft.setTextFont(2);
+  const int y = TFT_HEIGHT / 2;
+  const int buttonW = (TFT_WIDTH - 48) / 2;
+  const int rightX = TFT_WIDTH - 14 - buttonW;
+  drawArmoredMenuPanel(14, y, buttonW, 52, false, false);
+  drawArmoredMenuPanel(rightX, y, buttonW, 52, true, false);
   tft.setTextColor(UI_TEXT, UI_FG);
-  tft.drawString(tr("Exit"), 62, y + 26);
+  drawPanelText(tr("Exit"), 20, y, buttonW - 12, 52, true, 4);
   tft.setTextColor(uiUniversalColor(), UI_FG);
-  tft.drawString(currentlyEnabled ? tr("Disable") : tr("Enable"), 178, y + 26);
+  drawPanelText(currentlyEnabled ? tr("Disable") : tr("Enable"),
+                rightX + 6, y, buttonW - 12, 52, true, 4);
   tft.setTextDatum(TL_DATUM);
 
   bool touchHeld = isTouchDownDismiss();
@@ -388,8 +390,8 @@ static bool waitManageAction(bool currentlyEnabled) {
     int x = 0, yTouch = 0;
     const bool touching = readTouchXYDismiss(x, yTouch);
     if (touching && !touchHeld && yTouch >= y && yTouch < y + 52) {
-      if (x >= 14 && x < 110) return false;
-      if (x >= 130 && x < 226) return true;
+      if (x >= 14 && x < 14 + buttonW) return false;
+      if (x >= rightX && x < rightX + buttonW) return true;
     }
     touchHeld = touching;
     const bool left = isPhysicalButtonPressed(BTN_LEFT);

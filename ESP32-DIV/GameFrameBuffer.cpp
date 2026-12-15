@@ -77,6 +77,9 @@ TFT_eSprite& GameFrameBuffer::canvas() { return *s_gameSprite; }
 
 void GameFrameBuffer::present() {
   if (!ready_ || !s_gameSprite) return;
-  s_gameSprite->pushSprite(0, 0);
+  const int bottom = featureHasTouchNavBar() ? touchNavContentBottomY() : display_.height();
+  const int x = (display_.width() - s_reservedWidth) / 2;
+  const int y = (bottom - s_reservedHeight) / 2;
+  s_gameSprite->pushSprite(x > 0 ? x : 0, y > 0 ? y : 0);
   redrawTouchButtonBar();
 }

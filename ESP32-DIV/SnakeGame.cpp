@@ -8,11 +8,11 @@
 namespace SnakeGame {
 namespace {
 
-constexpr int16_t CELL = 10;
+constexpr int16_t CELL = 12;
 constexpr int16_t GRID_W = 23;
 constexpr int16_t GRID_H = 23;
-constexpr int16_t BOARD_X = 5;
-constexpr int16_t BOARD_Y = 51;
+constexpr int16_t BOARD_X = (TFT_WIDTH - GRID_W * CELL) / 2;
+constexpr int16_t BOARD_Y = 100;
 constexpr int16_t BOARD_W = GRID_W * CELL;
 constexpr int16_t BOARD_H = GRID_H * CELL;
 constexpr uint16_t MAX_LEN = GRID_W * GRID_H;
@@ -42,15 +42,12 @@ void drawCell(const Point& p, uint16_t color, bool inset = true) {
 }
 
 void drawHeader() {
-  tft.fillRect(0, 20, TFT_WIDTH, 27, UI_FG);
+  tft.fillRect(0, 20, TFT_WIDTH, 42, UI_FG);
   tft.setTextDatum(TL_DATUM);
-  tft.setTextFont(2);
   tft.setTextColor(MK_SIGNAL_GREEN, UI_FG);
-  tft.setCursor(7, 26);
-  tft.print("SNAKE");
+  drawPanelText("SNAKE", 10, 20, 118, 42, true, 4);
   tft.setTextColor(UI_TEXT, UI_FG);
-  tft.setCursor(128, 26);
-  tft.printf("Score: %u", (unsigned)score);
+  drawPanelText(String("Score: ") + String(score), 128, 20, TFT_WIDTH - 138, 42, true, 4);
 }
 
 bool onSnake(const Point& p) {
@@ -87,7 +84,7 @@ void setDirection(Direction d) {
 }
 
 void drawBoard() {
-  tft.fillRect(0, 47, TFT_WIDTH, 238, FEATURE_BG);
+  tft.fillRect(0, BOARD_Y - 4, TFT_WIDTH, BOARD_H + 8, FEATURE_BG);
   tft.drawRect(BOARD_X - 1, BOARD_Y - 1, BOARD_W + 2, BOARD_H + 2, UI_LINE);
   drawCell(food, RED);
   for (uint16_t i = snakeLen; i > 0; --i) {
@@ -117,15 +114,15 @@ void reset(Direction d = Direction::Right) {
 }
 
 void drawEnd() {
-  const int y = 118;
-  tft.fillRoundRect(18, y, 204, 76, 5, UI_FG);
-  tft.drawRoundRect(18, y, 204, 76, 5, won ? UI_OK : UI_WARN);
+  const int y = BOARD_Y + (BOARD_H - 76) / 2;
+  tft.fillRoundRect(18, y, TFT_WIDTH - 36, 76, 5, UI_FG);
+  tft.drawRoundRect(18, y, TFT_WIDTH - 36, 76, 5, won ? UI_OK : UI_WARN);
   tft.setTextDatum(TC_DATUM);
   tft.setTextColor(won ? UI_OK : UI_WARN, UI_FG);
   tft.drawString(won ? "YOU WIN" : "GAME OVER", TFT_WIDTH / 2, y + 9, 2);
   tft.setTextColor(UI_TEXT, UI_FG);
   tft.drawString(String("Score: ") + score, TFT_WIDTH / 2, y + 34, 2);
-  tft.drawString("Direction: retry  Center: exit", TFT_WIDTH / 2, y + 56, 1);
+  tft.drawString("Direction: retry  Center: exit", TFT_WIDTH / 2, y + 54, 2);
   tft.setTextDatum(TL_DATUM);
 }
 
