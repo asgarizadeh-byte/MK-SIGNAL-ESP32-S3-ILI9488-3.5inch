@@ -16,7 +16,40 @@ LICENSE        Project license
 TARGET HARDWARE
 ---------------
 
-MK SIGNAL ESP32 DIV V2.1 based on ESP32-S3 with 16 MB flash.
+MK SIGNAL ESP32 DIV V2.1 based on ESP32-S3 with 16 MB flash and 8 MB PSRAM.
+
+CUSTOM DISPLAY AND PIN CONFIGURATION
+------------------------------------
+
+Display: ILI9488, 320 x 480, TFT rotation 2
+TFT SPI: SCLK GPIO41, MOSI GPIO40, MISO GPIO39
+TFT controls: CS GPIO17, DC GPIO16, RESET GPIO42, backlight GPIO7
+Touch: XPT2046, CS GPIO18, shared TFT SPI, 2.5 MHz touch frequency
+Touch profile: MSP3520_320x480_R2_T0; saved calibration is retained
+microSD: CS GPIO10, MOSI GPIO11, MISO GPIO13, SCK GPIO12
+Other configured pins: PN532 SS GPIO4; IR RX GPIO21, TX GPIO1
+
+DOWNLOAD THE LATEST FIRMWARE
+----------------------------
+
+Open the custom repository's latest stable release:
+
+  https://github.com/asgarizadeh-byte/MK-SIGNAL-ESP32-S3-ILI9488-3.5inch/releases/latest
+
+Download MK-SIGNAL-ESP32-S3-ILI9488-3.5inch-flash.bin. To flash it on COM17
+from PowerShell:
+
+  py -m esptool --chip esp32s3 --port COM17 --baud 460800 write-flash 0x0 "$HOME\Downloads\MK-SIGNAL-ESP32-S3-ILI9488-3.5inch-flash.bin"
+
+Change COM17 to the serial port used by your board. Close any serial monitor
+before flashing.
+
+UPSTREAM UPDATES
+----------------
+
+The repository checks K-Spade/ESP32-DIV main daily and supports manual runs.
+Non-conflicting updates are built before the synchronization pull request is
+merged and the firmware release is published. Conflicts are left for review.
 
 CUSTOM EVIL PORTAL HTML
 -----------------------
@@ -42,31 +75,11 @@ BUILD REQUIREMENTS
 BUILD THE COMPLETE IMAGE
 ------------------------
 
-Open PowerShell in this directory and run:
+Install PlatformIO, then run these commands from this directory:
 
-  powershell -ExecutionPolicy Bypass -File .\build-tools\build-full.ps1
+  python -m platformio run -e mk-signal-div-v2-1-stable
+  python build-tools/package_firmware.py
 
 The complete image will be created at:
 
-dist\ESP32-DIV-1.7.2-stable-by_MK_SIGNAL_v1.90-DIV-V2.1-full.bin
-
-FLASH THE COMPLETE IMAGE
-------------------------
-
-The following commands perform a clean installation on COM4. Change COM4 if
-the device uses a different serial port. Erasing flash removes settings stored
-in internal flash but does not erase the microSD card.
-
-  & "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" "$env:USERPROFILE\.platformio\packages\tool-esptoolpy\esptool.py" --chip esp32s3 --port COM4 --baud 460800 erase_flash
-
-  & "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" "$env:USERPROFILE\.platformio\packages\tool-esptoolpy\esptool.py" --chip esp32s3 --port COM4 --baud 921600 write_flash 0x0 ".\dist\ESP32-DIV-1.7.2-stable-by_MK_SIGNAL_v1.90-DIV-V2.1-full.bin"
-
-SUPPLIED IMAGE CHECKSUM
------------------------
-
-SHA-256:
-AE311B55E29D128E98FC8737CCBFC993C446E2C100CCD718F9FC069CC51BBD4E
-
-Verify it with:
-
-Get-FileHash -Algorithm SHA256 .\dist\ESP32-DIV-1.7.2-stable-by_MK_SIGNAL_v1.90-DIV-V2.1-full.bin
+dist\MK-SIGNAL-ESP32-S3-ILI9488-3.5inch-flash.bin
