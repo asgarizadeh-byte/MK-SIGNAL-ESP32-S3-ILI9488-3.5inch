@@ -576,6 +576,9 @@ static bool touchButtonCueDrawn = false;
 static bool s_touchNavLabelsConfigured = false;
 static bool s_touchNavHeld[5] = {false, false, false, false, false};
 static bool s_menuTouchNeedsRelease = false;
+static bool s_menuTouchReleaseTracking = false;
+static uint32_t s_menuTouchReleasedAt = 0;
+static constexpr uint32_t MENU_TOUCH_RELEASE_STABLE_MS = 30;
 // A SELECT edge is used to enter a menu/feature.  Keep that same physical or
 // touch press from being observed as the feature's level-triggered Exit action
 // until every SELECT source has been released once.
@@ -586,6 +589,11 @@ static bool s_pcfButtonLastState[8] = {false, false, false, false, false, false,
 static FeatureUI::Button s_touchNavBtns[5];
 static const char* s_touchNavLabels[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
 static constexpr int16_t TOUCH_NAV_BAR_H = FeatureUI::FOOTER_H;
+
+static void requireMenuTouchRelease() {
+  s_menuTouchNeedsRelease = true;
+  s_menuTouchReleaseTracking = false;
+}
 
 static int touchNavPinForIndex(int idx) {
   switch (idx) {
@@ -604,7 +612,7 @@ void setTouchButtonInputEnabled(bool enabled) {
     if (!enabled) {
       // A feature is returning to a menu. Do not let the finger that pressed
       // Exit become an immediate tap on the menu underneath it.
-      s_menuTouchNeedsRelease = true;
+      requireMenuTouchRelease();
       for (int i = 0; i < 5; ++i) {
         s_touchNavLabels[i] = nullptr;
       }
@@ -655,7 +663,15 @@ void resetTouchNavHeldState() {
 static bool readMenuTouchXY(int& x, int& y) {
   const bool down = readTouchXY(x, y);
   if (s_menuTouchNeedsRelease) {
-    if (!down) s_menuTouchNeedsRelease = false;
+    if (down) {
+      s_menuTouchReleaseTracking = false;
+    } else if (!s_menuTouchReleaseTracking) {
+      s_menuTouchReleasedAt = millis();
+      s_menuTouchReleaseTracking = true;
+    } else if (millis() - s_menuTouchReleasedAt >= MENU_TOUCH_RELEASE_STABLE_MS) {
+      s_menuTouchNeedsRelease = false;
+      s_menuTouchReleaseTracking = false;
+    }
     return false;
   }
   return down;
@@ -4564,6 +4580,7 @@ void handleOtherSubmenuButtons() {
             return;
         }
 
+        requireMenuTouchRelease();
         current_submenu_index = touched_slot;
         last_interaction_time = millis();
         displaySubmenu();
@@ -4995,6 +5012,7 @@ void handleButtons() {
                 int button_y2 = y_position + TILE_H - 1;
 
                 if (x >= button_x1 && x <= button_x2 && y >= button_y1 && y <= button_y2) {
+                    requireMenuTouchRelease();
                     current_menu_index = i;
                     last_interaction_time = millis();
                     displayMenu();
