@@ -431,6 +431,10 @@ static void layoutPagedFooterButtons() {
         pagedPageBtnLabel(), FeatureUI::ButtonStyle::Secondary, false};
 }
 
+static int menuFooterHeight() {
+    return 28;
+}
+
 static void drawPagedFooterButtons() {
     layoutPagedFooterButtons();
     const int y = pagedNavRowY();
@@ -1011,6 +1015,8 @@ static int submenuItemHeight() {
     return (current_menu_index == 2 && other_layer == OTHER_LAYER_GAMES) ? 23 : 28;
 }
 
+static int submenuItemHeight(int) { return submenuItemHeight(); }
+
 void displaySubmenu() {
     // A menu is a hard lifecycle boundary.  Stop every asynchronous cue
     // before repainting the idle battery pattern so a feature task cannot
@@ -1089,6 +1095,9 @@ void displaySubmenu() {
 
     drawStatusBar(currentBatteryVoltage, true);
 }
+
+static int pagedItemStep() { return 30; }
+static int pagedItemY(int index) { return 30 + index * pagedItemStep(); }
 
 void displayPagedSubmenu() {
     menu_initialized = false;
