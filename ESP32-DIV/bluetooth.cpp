@@ -223,8 +223,8 @@ uint16_t colorspooferBuffer[MAX_LINES];
 int spooferlineIndex = 0;
 
 static bool uiDrawn = false;
-#define SCREEN_WIDTH  240
-#define SCREENHEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREENHEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
@@ -5589,8 +5589,8 @@ void scan() {
 }
 
 void runUI() {
-#define SCREEN_WIDTH  240
-#define SCREEN_HEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREEN_HEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16

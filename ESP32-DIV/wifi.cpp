@@ -673,8 +673,8 @@ void draw() {
 static bool uiDrawn = false;
 
 void runUI() {
-#define SCREEN_WIDTH  240
-#define SCREEN_HEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREEN_HEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
@@ -2069,11 +2069,9 @@ void deauthdetectShutdown() {
 
 namespace WifiScan {
 
-#define TFT_WIDTH 240
-#define TFT_HEIGHT 320
 
-#define SCREEN_WIDTH  240
-#define SCREENHEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREENHEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16

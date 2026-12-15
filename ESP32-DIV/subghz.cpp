@@ -4475,7 +4475,7 @@ static bool uiDrawn = false;
 static unsigned long lastDebounceTime = 0;
 const unsigned long debounceDelay = 200;
 
-#define SCREEN_WIDTH 240
+#define SCREEN_WIDTH 320
 #define SCREEN_HEIGHT 64
 
 static constexpr uint8_t JAM_BTN_LEFT  = 4;
