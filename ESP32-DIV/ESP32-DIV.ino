@@ -581,10 +581,6 @@ static uint32_t s_menuTouchReleasedAt = 0;
 static bool s_menuTouchPressTracking = false;
 static bool s_menuTouchPressReported = false;
 static uint32_t s_menuTouchPressedAt = 0;
-static int s_menuTouchCandidateX = 0;
-static int s_menuTouchCandidateY = 0;
-static bool s_touchDiagMenuDown = false;
-static bool s_touchDiagBlockedDown = false;
 static constexpr uint32_t MENU_TOUCH_PRESS_STABLE_MS = 40;
 static constexpr uint32_t MENU_TOUCH_RELEASE_STABLE_MS = 120;
 // A SELECT edge is used to enter a menu/feature.  Keep that same physical or
@@ -603,10 +599,6 @@ static void requireMenuTouchRelease() {
   s_menuTouchReleaseTracking = false;
   s_menuTouchPressTracking = false;
   s_menuTouchPressReported = true;
-  s_touchDiagMenuDown = false;
-  s_touchDiagBlockedDown = false;
-  Serial.printf("[touch-diag] release guard armed t=%lu\n",
-                static_cast<unsigned long>(millis()));
 }
 
 static int touchNavPinForIndex(int idx) {
@@ -678,18 +670,8 @@ static bool readMenuTouchXY(int& x, int& y) {
   const bool down = readTouchXY(x, y);
   if (s_menuTouchNeedsRelease) {
     if (down) {
-      if (!s_touchDiagBlockedDown) {
-        Serial.printf("[touch-diag] blocked down x=%d y=%d t=%lu\n",
-                      x, y, static_cast<unsigned long>(millis()));
-      }
-      s_touchDiagBlockedDown = true;
       s_menuTouchReleaseTracking = false;
     } else if (!s_menuTouchReleaseTracking) {
-      if (s_touchDiagBlockedDown) {
-        Serial.printf("[touch-diag] blocked touch up t=%lu\n",
-                      static_cast<unsigned long>(millis()));
-      }
-      s_touchDiagBlockedDown = false;
       s_menuTouchReleasedAt = millis();
       s_menuTouchReleaseTracking = true;
     } else if (millis() - s_menuTouchReleasedAt >= MENU_TOUCH_RELEASE_STABLE_MS) {
@@ -697,9 +679,6 @@ static bool readMenuTouchXY(int& x, int& y) {
       s_menuTouchReleaseTracking = false;
       s_menuTouchPressTracking = false;
       s_menuTouchPressReported = false;
-      s_touchDiagMenuDown = false;
-      Serial.printf("[touch-diag] release confirmed t=%lu\n",
-                    static_cast<unsigned long>(millis()));
     }
     return false;
   }
@@ -707,9 +686,6 @@ static bool readMenuTouchXY(int& x, int& y) {
   const uint32_t now = millis();
   if (!down) {
     if (s_menuTouchPressTracking && !s_menuTouchPressReported) {
-      Serial.printf("[touch-diag] pulse rejected duration=%lu x=%d y=%d\n",
-                    static_cast<unsigned long>(now - s_menuTouchPressedAt),
-                    s_menuTouchCandidateX, s_menuTouchCandidateY);
       s_menuTouchPressTracking = false;
     }
     if (s_menuTouchPressReported) {
@@ -720,9 +696,6 @@ static bool readMenuTouchXY(int& x, int& y) {
         s_menuTouchPressReported = false;
         s_menuTouchPressTracking = false;
         s_menuTouchReleaseTracking = false;
-        s_touchDiagMenuDown = false;
-        Serial.printf("[touch-diag] stable up duration=%lu\n",
-                      static_cast<unsigned long>(now - s_menuTouchReleasedAt));
       }
     } else {
       s_menuTouchReleaseTracking = false;
@@ -737,18 +710,11 @@ static bool readMenuTouchXY(int& x, int& y) {
   if (!s_menuTouchPressTracking) {
     s_menuTouchPressTracking = true;
     s_menuTouchPressedAt = now;
-    s_menuTouchCandidateX = x;
-    s_menuTouchCandidateY = y;
-    Serial.printf("[touch-diag] candidate x=%d y=%d t=%lu\n",
-                  x, y, static_cast<unsigned long>(now));
     return false;
   }
   if (now - s_menuTouchPressedAt >= MENU_TOUCH_PRESS_STABLE_MS) {
     s_menuTouchPressReported = true;
     s_menuTouchPressTracking = false;
-    s_touchDiagMenuDown = true;
-    Serial.printf("[touch-diag] stable down duration=%lu x=%d y=%d\n",
-                  static_cast<unsigned long>(now - s_menuTouchPressedAt), x, y);
     return true;
   }
   return false;
@@ -4657,8 +4623,6 @@ void handleOtherSubmenuButtons() {
             return;
         }
 
-        Serial.printf("[touch-diag] submenu-select index=%d x=%d y=%d\n",
-                      touched_slot, x, y);
         requireMenuTouchRelease();
         current_submenu_index = touched_slot;
         last_interaction_time = millis();
@@ -5091,8 +5055,6 @@ void handleButtons() {
                 int button_y2 = y_position + TILE_H - 1;
 
                 if (x >= button_x1 && x <= button_x2 && y >= button_y1 && y <= button_y2) {
-                    Serial.printf("[touch-diag] menu-select index=%d x=%d y=%d\n",
-                                  i, x, y);
                     requireMenuTouchRelease();
                     current_menu_index = i;
                     last_interaction_time = millis();
