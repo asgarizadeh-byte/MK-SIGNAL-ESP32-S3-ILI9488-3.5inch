@@ -578,6 +578,8 @@ static bool s_touchNavHeld[5] = {false, false, false, false, false};
 static bool s_menuTouchNeedsRelease = false;
 static bool s_menuTouchReleaseTracking = false;
 static uint32_t s_menuTouchReleasedAt = 0;
+static bool s_touchDiagMenuDown = false;
+static bool s_touchDiagBlockedDown = false;
 static constexpr uint32_t MENU_TOUCH_RELEASE_STABLE_MS = 30;
 // A SELECT edge is used to enter a menu/feature.  Keep that same physical or
 // touch press from being observed as the feature's level-triggered Exit action
@@ -593,6 +595,10 @@ static constexpr int16_t TOUCH_NAV_BAR_H = FeatureUI::FOOTER_H;
 static void requireMenuTouchRelease() {
   s_menuTouchNeedsRelease = true;
   s_menuTouchReleaseTracking = false;
+  s_touchDiagMenuDown = false;
+  s_touchDiagBlockedDown = false;
+  Serial.printf("[touch-diag] release guard armed t=%lu\n",
+                static_cast<unsigned long>(millis()));
 }
 
 static int touchNavPinForIndex(int idx) {
@@ -664,15 +670,37 @@ static bool readMenuTouchXY(int& x, int& y) {
   const bool down = readTouchXY(x, y);
   if (s_menuTouchNeedsRelease) {
     if (down) {
+      if (!s_touchDiagBlockedDown) {
+        Serial.printf("[touch-diag] blocked down x=%d y=%d t=%lu\n",
+                      x, y, static_cast<unsigned long>(millis()));
+      }
+      s_touchDiagBlockedDown = true;
       s_menuTouchReleaseTracking = false;
     } else if (!s_menuTouchReleaseTracking) {
+      if (s_touchDiagBlockedDown) {
+        Serial.printf("[touch-diag] blocked touch up t=%lu\n",
+                      static_cast<unsigned long>(millis()));
+      }
+      s_touchDiagBlockedDown = false;
       s_menuTouchReleasedAt = millis();
       s_menuTouchReleaseTracking = true;
     } else if (millis() - s_menuTouchReleasedAt >= MENU_TOUCH_RELEASE_STABLE_MS) {
       s_menuTouchNeedsRelease = false;
       s_menuTouchReleaseTracking = false;
+      Serial.printf("[touch-diag] release confirmed t=%lu\n",
+                    static_cast<unsigned long>(millis()));
     }
     return false;
+  }
+  if (down != s_touchDiagMenuDown) {
+    if (down) {
+      Serial.printf("[touch-diag] down x=%d y=%d t=%lu\n",
+                    x, y, static_cast<unsigned long>(millis()));
+    } else {
+      Serial.printf("[touch-diag] up t=%lu\n",
+                    static_cast<unsigned long>(millis()));
+    }
+    s_touchDiagMenuDown = down;
   }
   return down;
 }
@@ -4580,6 +4608,8 @@ void handleOtherSubmenuButtons() {
             return;
         }
 
+        Serial.printf("[touch-diag] submenu-select index=%d x=%d y=%d\n",
+                      touched_slot, x, y);
         requireMenuTouchRelease();
         current_submenu_index = touched_slot;
         last_interaction_time = millis();
@@ -5012,6 +5042,8 @@ void handleButtons() {
                 int button_y2 = y_position + TILE_H - 1;
 
                 if (x >= button_x1 && x <= button_x2 && y >= button_y1 && y <= button_y2) {
+                    Serial.printf("[touch-diag] menu-select index=%d x=%d y=%d\n",
+                                  i, x, y);
                     requireMenuTouchRelease();
                     current_menu_index = i;
                     last_interaction_time = millis();
