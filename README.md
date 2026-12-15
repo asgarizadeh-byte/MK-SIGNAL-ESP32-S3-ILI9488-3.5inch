@@ -12,18 +12,46 @@
     <img src="https://img.shields.io/badge/firmware‑V1.7.2‑green" />
   </p>
   <p align="center">
-    <a href="https://github.com/K‑Spade/ESP32‑DIV/releases"><img src="https://img.shields.io/badge/Releases‑Download‑orange?logo=github" /></a>
+    <a href="https://github.com/asgarizadeh-byte/MK-SIGNAL-ESP32-S3-ILI9488-3.5inch/releases/latest"><img src="https://img.shields.io/badge/Releases‑Download‑orange?logo=github" /></a>
   </p>
 </div>
 &nbsp;
 
+## Custom board profile and firmware downloads
+
+This repository builds the MK SIGNAL ESP32-DIV V2.1 configuration, customized for
+the 3.5-inch ILI9488 display, its XPT2046 touchscreen, and the board wiring below.
+The custom layout, touch calibration profile, and pin assignments are kept when
+non-conflicting changes are synchronized from upstream.
+
+| Component | Configuration |
+|---|---|
+| Display | ILI9488, 320 × 480, TFT rotation 2 |
+| TFT SPI | SCLK GPIO41, MOSI GPIO40, MISO GPIO39 |
+| TFT control | CS GPIO17, DC GPIO16, RESET GPIO42, backlight GPIO7 |
+| Touch | XPT2046, CS GPIO18; shares the TFT SPI bus; touch frequency 2.5 MHz |
+| Touch profile | `MSP3520_320x480_R2_T0`; saved calibration is retained |
+| microSD | CS GPIO10, MOSI GPIO11, MISO GPIO13, SCK GPIO12 |
+| Other configured pins | PN532 SS GPIO4; IR RX GPIO21, TX GPIO1 |
+
+Download the latest stable `MK-SIGNAL-ESP32-S3-ILI9488-3.5inch-flash.bin` from
+the [custom firmware releases](https://github.com/asgarizadeh-byte/MK-SIGNAL-ESP32-S3-ILI9488-3.5inch/releases/latest).
+For example, in PowerShell (replace `COM17` with the port shown for your board):
+
+```powershell
+py -m esptool --chip esp32s3 --port COM17 --baud 460800 write-flash 0x0 "$HOME\Downloads\MK-SIGNAL-ESP32-S3-ILI9488-3.5inch-flash.bin"
+```
+
+The upstream sync workflow checks `K-Spade/ESP32-DIV` main daily and can also be
+started manually. It builds each non-conflicting candidate before merging and
+publishing a new firmware release; conflicting changes are left for review.
+
 ## 📖 Wiki
 > This repository is a modified fork based on the original [cifertech/ESP32‑DIV](https://github.com/cifertech/ESP32‑DIV).
 
-> ⚡ **Skip the IDE** — No PlatformIO / Arduino IDE required.
-
-> Download and flash firmware binaries with our online web flasher:
-> 🔗 https://k-spade.github.io/Spade-K-WebFlasher
+> ⚡ **Skip the IDE** — PlatformIO / Arduino IDE is not required when using a
+> prebuilt image. Download the customized complete firmware image from the
+> [latest release](https://github.com/asgarizadeh-byte/MK-SIGNAL-ESP32-S3-ILI9488-3.5inch/releases/latest).
 
 
 <div>&nbsp;</div>

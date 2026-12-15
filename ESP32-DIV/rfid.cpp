@@ -223,7 +223,7 @@ static void rfidReleaseNavButtons() {
   }
 }
 
-static constexpr int kRfidScreenH = 320;
+static constexpr int kRfidScreenH = TFT_HEIGHT;
 static constexpr int16_t kRfidToolbarY = 20;
 static constexpr int16_t kRfidToolbarH = TOOLBAR_ICON_VISUAL_SIZE;
 static constexpr int kRfidToolbarBottom = kRfidToolbarY + kRfidToolbarH;
@@ -333,7 +333,7 @@ static RfidUiEvt rfidPollFooter(FeatureUI::Button* btns, int n, bool mapSelectTo
 static constexpr int RF_PAD_X = 10;
 static constexpr int RF_RESULT_LINE_PX = 17;
 static constexpr int RF_BODY_LINE_PX = 18;
-static constexpr int RF_TAG_H = 14;
+static constexpr int RF_TAG_H = 22;
 static constexpr int RF_TAG_GAP = 4;
 /** Ignored — kept so session code need not change. */
 static constexpr int RF_DYN_TOP_MAIN = 0;
@@ -341,12 +341,12 @@ static constexpr int RF_DYN_TOP_PROG = 0;
 
 /** IR Record / 2.4GHz Scanner rhythm */
 static constexpr int kRfidToolbarGap = 8;
-static constexpr int kRfidBoxHeaderH = 15;
-static constexpr int kRfidLineHeight = 12;
+static constexpr int kRfidBoxHeaderH = 24;
+static constexpr int kRfidLineHeight = 20;
 static constexpr int kRfidStatusY = kRfidToolbarBottom + kRfidToolbarGap;
-static constexpr int kRfidStatusBoxH = 91;
+static constexpr int kRfidStatusBoxH = 150;
 static constexpr int kRfidLogGap = 4;
-static constexpr int kRfidLogBoxH = 49;
+static constexpr int kRfidLogBoxH = 68;
 static constexpr int kRfidLogBoxTop = kRfidStatusY + kRfidStatusBoxH + kRfidLogGap;
 static constexpr int kRfidLogStartY = kRfidLogBoxTop + kRfidBoxHeaderH;
 static constexpr int kRfidLogEndY = kRfidLogBoxTop + kRfidLogBoxH - 2;
@@ -355,7 +355,7 @@ static constexpr int kRfidStatusLineCount = 6;
 static constexpr int kRfidStatusTextY = kRfidStatusY + kRfidBoxHeaderH;
 static constexpr int kRfidMaxLogLines = 48;
 static constexpr int kRfidDetailPadX = RF_PAD_X;
-static constexpr int kRfidDetailInnerW = 220;
+static constexpr int kRfidDetailInnerW = TFT_WIDTH - 2 * kRfidDetailPadX;
 static constexpr int kRfidDetailHeaderH = 18;
 
 static int rfidHintY() {
@@ -412,8 +412,8 @@ static void rfidPrintWrappedPageBg(int x, int y, int maxWidth, const char* text,
 static int rfidCountWrappedLines(int maxWidth, const char* text);
 static bool rfidDetailTagNeedsPill(const char* tagLabel);
 
-static constexpr int kRfidInfoHeaderH = 18;
-static constexpr int kRfidInfoTitleH = 15;
+static constexpr int kRfidInfoHeaderH = 28;
+static constexpr int kRfidInfoTitleH = 32;
 static constexpr int kRfidInfoPanelPad = 8;
 static constexpr int kRfidInfoLinePx = 16;
 /** Match Activity / log box chrome (drawRoundRect at x=4, w=TFT_WIDTH-8). */
@@ -484,7 +484,7 @@ static void rfidDrawInfoOverlay(const char* featureTitle, const char* body, int 
   tft.fillRect(0, top - 2, TFT_WIDTH, bottom - top + 2, TFT_BLACK);
   tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
-  tft.setTextFont(1);
+  tft.setTextFont(2);
   tft.setTextSize(1);
 
   const int headerY = top + 3;
@@ -504,7 +504,7 @@ static void rfidDrawInfoOverlay(const char* featureTitle, const char* body, int 
 
   if (showTitle) {
     tft.setTextColor(UI_TEXT, TFT_BLACK);
-    tft.drawString(rfidFitInfoTitle(featureTitle), RF_PAD_X, y);
+    drawPanelText(rfidFitInfoTitle(featureTitle), RF_PAD_X, y, TFT_WIDTH - 2 * RF_PAD_X, kRfidInfoTitleH, false, 4);
     y += kRfidInfoTitleH;
     tft.drawFastHLine(kRfidInfoBoxX, y - 2, kRfidInfoBoxW, UI_LINE);
     y += 4;
@@ -885,8 +885,7 @@ static void rfidRedrawActivityLog() {
     const int yPos = kRfidLogStartY + row * kRfidLineHeight;
     tft.setTextSize(1);
     tft.setTextColor(s_rfidLogColor[bufIndex], TFT_BLACK);
-    tft.setCursor(kRfidLogTextX, yPos);
-    tft.print(rfidFitLogText(s_rfidLogBuffer[bufIndex]));
+    drawPanelText(s_rfidLogBuffer[bufIndex], kRfidLogTextX, yPos, kRfidLogTextW, kRfidLineHeight);
   }
 }
 
@@ -951,8 +950,7 @@ static void rfidDrawStatusLine(int line, const String& text, uint16_t color) {
   tft.fillRect(8, y, TFT_WIDTH - 16, kRfidLineHeight, TFT_BLACK);
   tft.setTextSize(1);
   tft.setTextColor(color, TFT_BLACK);
-  tft.setCursor(8, y);
-  tft.print(fitted);
+  drawPanelText(fitted, 8, y, tft.width() - 16, kRfidLineHeight);
 }
 
 static void rfidDrawStatusLineIfChanged(int line, const String& text, uint16_t color) {
@@ -985,8 +983,8 @@ static void rfidDrawTextBoxes() {
   tft.drawRoundRect(4, kRfidLogBoxTop, TFT_WIDTH - 8, logH, 3, UI_LINE);
   tft.setTextSize(1);
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-  tft.drawString("NFC Status", 8, kRfidStatusY + 3);
-  tft.drawString("Activity", 8, kRfidLogBoxTop + 3);
+  drawPanelText("NFC Status", 8, kRfidStatusY, tft.width() - 16, kRfidBoxHeaderH);
+  drawPanelText("Activity", 8, kRfidLogBoxTop, tft.width() - 16, kRfidBoxHeaderH);
   if (s_rfidDetailBoxVisible) {
     const int detailH = detailBottom - detailTop;
     if (detailH > 8) {
@@ -1100,7 +1098,7 @@ static void rfidDrawInfoPanel(const char* tagLabel, const char* body, int page, 
   const int bodyTop = rfidDetailBodyTop();
   tft.fillRect(5, detailTop + kRfidBoxHeaderH, TFT_WIDTH - 10, detailBottom - detailTop - kRfidBoxHeaderH - 1,
                TFT_BLACK);
-  tft.setTextFont(1);
+  tft.setTextFont(2);
   const int tagTop = detailTop + kRfidBoxHeaderH + 2;
   int textTop = bodyTop;
   if (pageCount > 1) {
@@ -1435,7 +1433,7 @@ static void rfidLayoutFull(const char* title, const char* subtitleOrNull, const 
     int tagTop = boxY + kRfidBoxHeaderH + 4;
     int bodyTop = tagTop + RF_TAG_H + RF_TAG_GAP;
     if (hasSub) {
-      tft.setTextFont(1);
+      tft.setTextFont(2);
       tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
       String sub = subtitleOrNull;
       const bool wasLong = tft.textWidth(sub) > innerW;
@@ -1447,12 +1445,12 @@ static void rfidLayoutFull(const char* title, const char* subtitleOrNull, const 
       }
       tft.setCursor(innerX, boxY + kRfidBoxHeaderH + 2);
       tft.print(sub);
-      tagTop = boxY + kRfidBoxHeaderH + 16;
+      tagTop = boxY + kRfidBoxHeaderH + 22;
       bodyTop = tagTop + RF_TAG_H + RF_TAG_GAP;
     }
     const char* tag = (primaryStyle == FeatureUI::ButtonStyle::Danger) ? "CAUTION" : "DETAILS";
-    tft.setTextFont(1);
-    tft.fillRoundRect(innerX, tagTop, 52, RF_TAG_H, 7, DARK_GRAY);
+    tft.setTextFont(2);
+    tft.fillRoundRect(innerX, tagTop, 86, RF_TAG_H, 7, DARK_GRAY);
     tft.setTextColor(UI_ICON, DARK_GRAY);
     tft.setCursor(innerX + 6, tagTop + 3);
     tft.print(tag);

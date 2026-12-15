@@ -37,7 +37,7 @@
 #endif
 #define DARK_GRAY UI_FG
 
-static constexpr int kBleScreenH = 320;
+static constexpr int kBleScreenH = TFT_HEIGHT;
 
 static int bleContentBottom() {
   return featureHasTouchNavBar() ? touchNavContentBottomY() : kBleScreenH;
@@ -86,11 +86,9 @@ static bool bleRequireStackOrExit() {
   tft.setTextFont(1);
   tft.setTextSize(1);
   tft.setTextColor(UI_WARN, TFT_BLACK);
-  tft.setCursor(12, 120);
-  tft.print("BLE: low memory");
+  drawPanelText("BLE: low memory", 8, TFT_HEIGHT / 2 - 38, TFT_WIDTH - 16, 32, true, 4);
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-  tft.setCursor(12, 140);
-  tft.print("Exit and try again");
+  drawPanelText("Exit and try again", 8, TFT_HEIGHT / 2, TFT_WIDTH - 16, 28, true);
   delay(1200);
   feature_exit_requested = true;
   return false;
@@ -216,20 +214,22 @@ namespace BleSpoofer {
 #define SCREEN_HEIGHT 250
 #define LINE_HEIGHT 12
 #define MAX_LINES (SCREEN_HEIGHT / LINE_HEIGHT)
+static constexpr int kDiagnosticRowH = 30;
 
 String spooferBuffer[MAX_LINES];
 uint16_t colorspooferBuffer[MAX_LINES];
 int spooferlineIndex = 0;
 
 static bool uiDrawn = false;
-#define SCREEN_WIDTH  240
-#define SCREENHEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREENHEIGHT 480
+#undef STATUS_BAR_Y_OFFSET
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
 #define ICON_NUM 5
 
-static int iconX[ICON_NUM] = {90, 130, 170, 210, 10};
+static int iconX[ICON_NUM] = {TFT_WIDTH - 154, TFT_WIDTH - 114, TFT_WIDTH - 74, TFT_WIDTH - 34, 10};
 static int iconY = STATUS_BAR_Y_OFFSET;
 
 BLEAdvertising *pAdvertising;
@@ -398,7 +398,7 @@ BLEAdvertisementData getAdvertismentData() {
 static constexpr int SPOOFER_LOG_TOP = 45;
 
 static int spooferPanelTop() {
-  const int panelH = featureHasTouchNavBar() ? 27 : 50;
+  const int panelH = 76;
   return bleContentBottom() - panelH;
 }
 
@@ -411,15 +411,15 @@ static int spooferVisibleLines() {
   if (h <= 0) {
     return 1;
   }
-  return h / LINE_HEIGHT;
+  return h / kDiagnosticRowH;
 }
 
 static bool spooferLineFits(int yPos) {
-  return yPos + LINE_HEIGHT <= spooferLogBottom();
+  return yPos + kDiagnosticRowH <= spooferLogBottom();
 }
 
 void Printspoofer(String text, uint16_t color, bool extraSpace = false) {
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   const int visibleLines = spooferVisibleLines();
   if (spooferlineIndex >= visibleLines) {
     for (int i = 0; i < visibleLines - 1; i++) {
@@ -440,16 +440,15 @@ void Printspoofer(String text, uint16_t color, bool extraSpace = false) {
   }
 
   for (int i = 0; i < spooferlineIndex && i < visibleLines; i++) {
-    int yPos = i * LINE_HEIGHT + SPOOFER_LOG_TOP;
+    int yPos = i * kDiagnosticRowH + SPOOFER_LOG_TOP;
     if (!spooferLineFits(yPos)) {
       continue;
     }
 
-    tft.fillRect(5, yPos, tft.width() - 10, LINE_HEIGHT, TFT_BLACK);
+    tft.fillRect(5, yPos, tft.width() - 10, kDiagnosticRowH, TFT_BLACK);
 
     tft.setTextColor(colorspooferBuffer[i], TFT_BLACK);
-    tft.setCursor(5, yPos);
-    tft.print(spooferBuffer[i]);
+    drawPanelText(spooferBuffer[i], 9, yPos, TFT_WIDTH - 18, kDiagnosticRowH, false, 4);
   }
 }
 
@@ -472,8 +471,8 @@ static int s_lastSpooferDevice = -1;
 static int s_lastSpooferAdv = -1;
 static bool s_spooferChromeReady = false;
 
-static constexpr int SPOOFER_VALUE_X = 58;
-static constexpr int SPOOFER_VALUE_W = 178;
+static constexpr int SPOOFER_VALUE_X = 100;
+static constexpr int SPOOFER_VALUE_W = TFT_WIDTH - SPOOFER_VALUE_X - 6;
 
 static void spooferResetPanelCache() {
   s_spooferChromeReady = false;
@@ -524,45 +523,20 @@ static const char* spooferAdvLabel(int type) {
   }
 }
 
-static String spooferFitText(const char* text, int maxWidth) {
-  String out = text;
-  tft.setTextSize(1);
-  if (tft.textWidth(out) <= maxWidth) {
-    return out;
-  }
-  while (out.length() > 1 && tft.textWidth(out + "...") > maxWidth) {
-    out.remove(out.length() - 1);
-  }
-  if (!out.isEmpty()) {
-    out += "...";
-  }
-  return out;
-}
-
 static void spooferDrawValueWell(int y, int h, const char* text) {
   tft.fillRect(SPOOFER_VALUE_X, y, SPOOFER_VALUE_W, h, DARK_GRAY);
   tft.drawRect(SPOOFER_VALUE_X, y, SPOOFER_VALUE_W, h, DARK_GRAY);
 
-  const String fitted = spooferFitText(text, SPOOFER_VALUE_W - 8);
-  tft.setTextSize(1);
   tft.setTextColor(TFT_WHITE, DARK_GRAY);
-  tft.setCursor(SPOOFER_VALUE_X + 4, y + ((h - 8) / 2));
-  tft.print(fitted);
+  drawPanelText(text, SPOOFER_VALUE_X + 4, y, SPOOFER_VALUE_W - 8, h, false, 4);
 }
 
 static void spooferLayoutRows(int panelTop, int panelH, int& row1Y, int& row2Y, int& rowH,
                               const char*& advCaption) {
-  if (panelH >= 36) {
-    rowH = 14;
-    row1Y = panelTop + 3;
-    row2Y = panelTop + 18;
-    advCaption = "Adv Type:";
-  } else {
-    rowH = 10;
-    row1Y = panelTop + 2;
-    row2Y = panelTop + 13;
-    advCaption = "Adv:";
-  }
+  rowH = (panelH - 8) / 2;
+  row1Y = panelTop + 3;
+  row2Y = row1Y + rowH + 2;
+  advCaption = "Adv:";
 }
 
 void updateSpoofer() {
@@ -589,15 +563,13 @@ void updateSpoofer() {
   }
 
   if (needChrome) {
-    tft.drawFastHLine(0, panelTop - 1, 240, UI_LINE);
-    tft.fillRect(0, panelTop, 240, panelH, DARK_GRAY);
+    tft.drawFastHLine(0, panelTop - 1, TFT_WIDTH, UI_LINE);
+    tft.fillRect(0, panelTop, TFT_WIDTH, panelH, DARK_GRAY);
 
     tft.setTextSize(1);
     tft.setTextColor(TFT_WHITE, DARK_GRAY);
-    tft.setCursor(5, row1Y + ((rowH - 8) / 2));
-    tft.print("Device:");
-    tft.setCursor(5, row2Y + ((rowH - 8) / 2));
-    tft.print(advCaption);
+    drawPanelText("Device:", 6, row1Y, SPOOFER_VALUE_X - 10, rowH, false, 4);
+    drawPanelText(advCaption, 6, row2Y, SPOOFER_VALUE_X - 10, rowH, false, 4);
 
     s_spooferChromeReady = true;
     s_spooferPanelLastTop = panelTop;
@@ -925,11 +897,11 @@ void runUI() {
     bitmap_icon_go_back
   };
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
   if (!uiDrawn) {
 
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
     tft.fillRect(80, STATUS_BAR_Y_OFFSET, SCREEN_WIDTH, STATUS_BAR_HEIGHT, DARK_GRAY);
 
     for (int i = 0; i < ICON_NUM; i++) {
@@ -1005,7 +977,7 @@ void spooferSetup() {
   drawStatusBar(currentBatteryVoltage, true);
   redrawTouchButtonBar();
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
   randomSeed(esp_random());
   setupTouchscreen();
@@ -1013,7 +985,7 @@ void spooferSetup() {
   tft.setTextFont(1);
   tft.setTextSize(1);
 
-  tft.fillRect(0, 20, 240, 20, DARK_GRAY);
+  tft.fillRect(0, 20, TFT_WIDTH, 20, DARK_GRAY);
   tft.setTextFont(1);
   tft.setTextColor(TFT_WHITE);
   tft.setTextSize(1);
@@ -1050,7 +1022,7 @@ void spooferSetup() {
 #endif
 
   uiDrawn = false;
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   redrawTouchButtonBar();
 }
 
@@ -1068,7 +1040,7 @@ void spooferLoop() {
     }
 
     runUI();
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
     handleButtonPress(BTN_RIGHT, changeDeviceTypeNext);
     handleButtonPress(BTN_LEFT, changeDeviceTypePrev);
@@ -1095,11 +1067,12 @@ void exit() {
 namespace SourApple {
 static bool uiDrawn = false;
 
-#define SCREEN_WIDTH  240
-#define SCREENHEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREENHEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
+#undef ICON_NUM
 #define ICON_NUM 1
 
 static int iconX[ICON_NUM] = {10};
@@ -1111,6 +1084,7 @@ BLEAdvertising *Advertising;
 
 uint8_t packet[17];
 
+#undef MAX_LINES
 #define MAX_LINES 30
 String lines[MAX_LINES];
 int currentLine = 0;
@@ -1123,11 +1097,11 @@ void runUI() {
     bitmap_icon_go_back
   };
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
   if (!uiDrawn) {
 
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
     tft.fillRect(0, STATUS_BAR_Y_OFFSET, SCREEN_WIDTH, STATUS_BAR_HEIGHT, DARK_GRAY);
 
     for (int i = 0; i < ICON_NUM; i++) {
@@ -1197,14 +1171,14 @@ void updatedisplay() {
   for (int offset = 0; offset <= lineHeight; offset += 2) {
     const int baseY = (MAX_LINES - 1) * lineHeight - offset + 51;
     if (baseY + lineHeight <= scrollBottom) {
-      tft.fillRect(0, baseY, 240, lineHeight, TFT_BLACK);
+      tft.fillRect(0, baseY, TFT_WIDTH, lineHeight, TFT_BLACK);
     }
 
     for (int i = 0; i < MAX_LINES; i++) {
       int y = -lineHeight + (i * lineHeight) + offset;
       const int drawY = y + 51;
       if (y >= -lineHeight && drawY + lineHeight <= scrollBottom) {
-        tft.fillRect(0, drawY, 240, lineHeight, TFT_BLACK);
+        tft.fillRect(0, drawY, TFT_WIDTH, lineHeight, TFT_BLACK);
         tft.setCursor(5, drawY + 4);
         tft.print(lines[i]);
       }
@@ -1276,12 +1250,12 @@ void sourappleSetup() {
   redrawTouchButtonBar();
 
   tft.setTextSize(1);
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   uiDrawn = false;
 
   setupTouchscreen();
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
   esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_DEFAULT, ESP_PWR_LVL_P9);
   esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_P9);
@@ -1304,7 +1278,7 @@ void sourappleLoop() {
     return;
   }
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   runUI();
 
   esp_bd_addr_t dummy_addr = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
@@ -1605,9 +1579,9 @@ static void drawScreen(bool full) {
     currentBatteryVoltage = readBatteryVoltage();
     drawStatusBar(currentBatteryVoltage, true);
   }
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
-  tft.fillRect(0, 42, 240, 120, TFT_BLACK);
-  tft.setTextFont(1);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
+  tft.fillRect(0, 42, TFT_WIDTH, 158, TFT_BLACK);
+  tft.setTextFont(2);
   tft.setTextSize(1);
   tft.setTextColor(ORANGE, TFT_BLACK);
   tft.setCursor(10, 50);
@@ -1832,7 +1806,7 @@ void exit() {
 
 namespace AirTagSpoofer {
 
-#define SCREEN_WIDTH 240
+#define SCREEN_WIDTH 320
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
@@ -2322,7 +2296,7 @@ void airTagSetup() {
   runUI();
   updateNavLabels();
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_DEFAULT, ESP_PWR_LVL_P9);
   esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_P9);
 
@@ -2368,16 +2342,16 @@ void exit() {
 
 namespace AirTagSniffer {
 
-#define SCREEN_WIDTH 240
+#define SCREEN_WIDTH 320
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
 #define ICON_NUM 1
 
 static constexpr int HDR_Y = 42;
-static constexpr int COL_Y = 58;
-static constexpr int LIST_Y = 74;
-static constexpr int ROW_H = 18;
+static constexpr int COL_Y = 66;
+static constexpr int LIST_Y = 90;
+static constexpr int ROW_H = 28;
 static constexpr int MAX_HITS = 32;
 static constexpr unsigned long BTN_DEBOUNCE_MS = 220;
 static constexpr unsigned long UI_MS = 250;
@@ -2460,6 +2434,7 @@ static void paintField(int x, int y, int w, char* cache, size_t cacheSz,
     return;
   }
   tft.setTextSize(1);
+  tft.setTextFont(2);
   int clearW = w;
   if (cache && cache[0]) {
     const int oldW = tft.textWidth(cache) + 2;
@@ -2469,7 +2444,7 @@ static void paintField(int x, int y, int w, char* cache, size_t cacheSz,
       clearW = w;
     }
   }
-  tft.fillRect(x, y, clearW, 10, TFT_BLACK);
+  tft.fillRect(x, y, clearW, 18, TFT_BLACK);
   tft.setTextColor(color, TFT_BLACK);
   tft.setCursor(x, y);
   tft.print(text);
@@ -2486,14 +2461,15 @@ static void drawChrome() {
   s_chromeDrawn = true;
 
   tft.setTextSize(1);
+  tft.setTextFont(2);
   tft.setTextColor(ORANGE, TFT_BLACK);
   tft.setCursor(10, COL_Y);
   tft.print("TYPE");
-  tft.setCursor(58, COL_Y);
+  tft.setCursor(76, COL_Y);
   tft.print("MAC");
-  tft.setCursor(200, COL_Y);
+  tft.setCursor(254, COL_Y);
   tft.print("RSSI");
-  tft.drawFastHLine(10, COL_Y + 12, SCREEN_WIDTH - 20, UI_LINE);
+  tft.drawFastHLine(10, COL_Y + 20, SCREEN_WIDTH - 20, UI_LINE);
 }
 
 static void updateHeader(bool force) {
@@ -2504,17 +2480,10 @@ static void updateHeader(bool force) {
   }
   char found[12];
   snprintf(found, sizeof(found), "FOUND %d", s_hitCount);
-  paintField(10, HDR_Y, 90, s_cacheFound, sizeof(s_cacheFound), found, WHITE);
-  paintField(200, HDR_Y, 40, s_cacheState, sizeof(s_cacheState),
+  paintField(10, HDR_Y, 156, s_cacheFound, sizeof(s_cacheFound), found, WHITE);
+  paintField(254, HDR_Y, 56, s_cacheState, sizeof(s_cacheState),
              s_scanning ? "LIVE" : "IDLE",
              s_scanning ? ORANGE : UI_DIM_TEXT);
-}
-
-static void formatRow(const Hit& h, char* out, size_t outSz) {
-  snprintf(out, outSz, "%-6s %02X:%02X:%02X:%02X:%02X:%02X %4d",
-           kindLabel(h.kind),
-           h.mac[0], h.mac[1], h.mac[2], h.mac[3], h.mac[4], h.mac[5],
-           (int)h.rssi);
 }
 
 static void paintRow(int listIndex, bool selected) {
@@ -2534,14 +2503,14 @@ static void paintRow(int listIndex, bool selected) {
     return;
   }
 
-  char line[LINE_LEN];
-  formatRow(s_hits[absIndex], line, sizeof(line));
-
-  const uint16_t color = selected ? ORANGE : WHITE;
-  tft.setTextSize(1);
-  tft.setTextColor(color, TFT_BLACK);
-  tft.setCursor(10, y + 4);
-  tft.print(line);
+  const Hit& hit = s_hits[absIndex];
+  char mac[18];
+  snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X",
+           hit.mac[0], hit.mac[1], hit.mac[2], hit.mac[3], hit.mac[4], hit.mac[5]);
+  tft.setTextColor(selected ? ORANGE : WHITE, TFT_BLACK);
+  drawPanelText(kindLabel(hit.kind), 10, y, 62, ROW_H);
+  drawPanelText(mac, 76, y, 174, ROW_H);
+  drawPanelText(String((int)hit.rssi), 254, y, 56, ROW_H);
   if (selected) {
     tft.fillRect(2, y + 2, 3, ROW_H - 4, ORANGE);
   }
@@ -2558,6 +2527,7 @@ static void redrawList() {
     }
     tft.setTextSize(1);
     tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
+    tft.setTextFont(2);
     tft.setCursor(10, LIST_Y + 8);
     tft.print(s_scanning ? "Listening for AirTags..." : "Press Start to scan");
     s_listDirty = false;
@@ -2901,7 +2871,7 @@ void airTagSnifferSetup() {
   redrawTouchButtonBar();
   runUI();
   updateNavLabels();
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   updateHeader(true);
   redrawList();
 
@@ -3140,37 +3110,30 @@ static void drawScreen(bool full) {
   s_dirty = false;
   portEXIT_CRITICAL(&s_mux);
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
-  tft.fillRect(0, 42, 240, 150, TFT_BLACK);
-  tft.setTextFont(1);
-  tft.setTextSize(1);
-  tft.setTextColor(ORANGE, TFT_BLACK);
-  tft.setCursor(10, 48);
-  tft.print("FindMy Attacks");
-  tft.setTextColor(s_scanning ? UI_OK : UI_DIM_TEXT, TFT_BLACK);
-  tft.setCursor(10, 68);
-  tft.printf("State: %s   Found: %u", s_scanning ? "Scanning" : "Stopped",
-             (unsigned)count);
-  tft.setTextColor(WHITE, TFT_BLACK);
-  tft.setCursor(10, 90);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
+  // Each line owns its background, including empty lines after a refresh.
+  const int rowH = (bleContentBottom() - 42) / 9;
+  auto row = [&](int n, const String& text, uint16_t color) {
+    const int y = 42 + n * rowH;
+    tft.fillRect(0, y, TFT_WIDTH, rowH, TFT_BLACK);
+    tft.setTextColor(color, TFT_BLACK);
+    drawPanelText(text, 10, y, TFT_WIDTH - 20, rowH, true, 4);
+  };
+  row(0, "FindMy Attacks", ORANGE);
+  row(1, s_scanning ? "State: Scanning" : "State: Stopped", s_scanning ? UI_OK : UI_DIM_TEXT);
+  row(2, String("Found: ") + String((unsigned)count), WHITE);
   if (count == 0) {
-    tft.print("No compatible tracker found");
+    row(3, "No compatible tracker found", WHITE);
+    for (int n = 4; n <= 6; ++n) row(n, "", WHITE);
   } else {
-    tft.printf("Target %u/%u: %s", (unsigned)(s_selected + 1),
-               (unsigned)count, profileName(target.profile));
-    tft.setCursor(10, 108);
-    tft.print(target.address);
-    tft.setCursor(10, 126);
-    tft.printf("RSSI %d  %s  hits %u", (int)target.rssi,
-               target.connectable ? "connectable" : "not-connectable",
-               (unsigned)target.hits);
+    row(3, String("Target ") + String(s_selected + 1) + "/" + String((unsigned)count) +
+           ": " + profileName(target.profile), WHITE);
+    row(4, target.address, WHITE);
+    row(5, String("RSSI ") + String((int)target.rssi) + "  hits " + String((unsigned)target.hits), WHITE);
+    row(6, target.connectable ? "connectable" : "not-connectable", WHITE);
   }
-  tft.setTextColor(UI_WARN, TFT_BLACK);
-  tft.setCursor(10, 148);
-  tft.printf("Action: %s", s_soundMode ? "Play sound" : "Test connection");
-  tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-  tft.setCursor(10, 168);
-  tft.print(s_result);
+  row(7, s_soundMode ? "Action: Play sound" : "Action: Test connection", UI_WARN);
+  row(8, s_result, UI_DIM_TEXT);
   updateNavLabels();
 }
 
@@ -3367,15 +3330,15 @@ void exit() {
 
 namespace BleSkimmer {
 
-#define SCREEN_WIDTH 240
+#define SCREEN_WIDTH 320
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
 #define ICON_NUM 1
 
 static constexpr int HDR_Y = 40;
-static constexpr int LIST_Y = 58;
-static constexpr int ROW_H = 32;
+static constexpr int LIST_Y = 68;
+static constexpr int ROW_H = 46;
 static constexpr int MAX_HITS = 32;
 static constexpr int NAME_LEN = 18;
 static constexpr int LABEL_LEN = 12;
@@ -3486,7 +3449,7 @@ static void paintField(int x, int y, int w, char* cache, size_t cacheSz,
   if (cache && strcmp(cache, text) == 0) {
     return;
   }
-  tft.setTextFont(1);
+  tft.setTextFont(2);
   tft.setTextSize(1);
   int clearW = w;
   if (cache && cache[0]) {
@@ -3497,7 +3460,7 @@ static void paintField(int x, int y, int w, char* cache, size_t cacheSz,
       clearW = w;
     }
   }
-  tft.fillRect(x, y, clearW, 10, TFT_BLACK);
+  tft.fillRect(x, y, clearW, 18, TFT_BLACK);
   tft.setTextColor(color, TFT_BLACK);
   tft.setCursor(x, y);
   tft.print(text);
@@ -3512,7 +3475,7 @@ static void drawChrome() {
     return;
   }
   s_chromeDrawn = true;
-  tft.drawFastHLine(10, HDR_Y + 12, SCREEN_WIDTH - 20, UI_LINE);
+  tft.drawFastHLine(10, HDR_Y + 21, SCREEN_WIDTH - 20, UI_LINE);
 }
 
 static void updateHeader(bool force) {
@@ -3522,7 +3485,7 @@ static void updateHeader(bool force) {
     s_cacheState[0] = '\0';
   }
 
-  tft.setTextFont(1);
+  tft.setTextFont(2);
   tft.setTextSize(1);
 
   char found[24];
@@ -3533,9 +3496,9 @@ static void updateHeader(bool force) {
   } else {
     snprintf(found, sizeof(found), "%d suspects nearby", s_hitCount);
   }
-  paintField(10, HDR_Y, 150, s_cacheFound, sizeof(s_cacheFound), found,
+  paintField(10, HDR_Y, 196, s_cacheFound, sizeof(s_cacheFound), found,
              s_hitCount > 0 ? ORANGE : UI_DIM_TEXT);
-  paintField(170, HDR_Y, 65, s_cacheState, sizeof(s_cacheState),
+  paintField(222, HDR_Y, 88, s_cacheState, sizeof(s_cacheState),
              s_scanning ? "Scanning" : "Stopped",
              s_scanning ? ORANGE : UI_DIM_TEXT);
 }
@@ -3563,8 +3526,8 @@ static void paintRow(int listIndex, bool selected) {
   // Prefer advertised name; fall back to matched module type.
   const char* primary = h.name[0] ? h.name : (h.label[0] ? h.label : "Suspect");
 
-  // Keep both lines on font 1 so name/MAC never overlap.
-  tft.setTextFont(1);
+  // Reserve the right column for incremental RSSI refreshes.
+  tft.setTextFont(2);
   tft.setTextSize(1);
 
   tft.setTextColor(titleColor, TFT_BLACK);
@@ -3588,7 +3551,7 @@ static void paintRow(int listIndex, bool selected) {
   snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X",
            h.mac[0], h.mac[1], h.mac[2], h.mac[3], h.mac[4], h.mac[5]);
   tft.setTextColor(detailColor, TFT_BLACK);
-  tft.setCursor(10, y + 18);
+  tft.setCursor(10, y + 24);
   tft.print(mac);
 
   if (selected) {
@@ -3616,10 +3579,10 @@ static void paintRssiOnly(int listIndex, bool selected) {
   char rssi[12];
   snprintf(rssi, sizeof(rssi), "%d dBm", (int)h.rssi);
 
-  tft.setTextFont(1);
+  tft.setTextFont(2);
   tft.setTextSize(1);
   // Stay on the right edge so we never erase name/MAC.
-  tft.fillRect(SCREEN_WIDTH - 72, y + 2, 62, 12, TFT_BLACK);
+  tft.fillRect(SCREEN_WIDTH - 98, y + 2, 88, 19, TFT_BLACK);
   tft.setTextColor(detailColor, TFT_BLACK);
   const int rssiW = tft.textWidth(rssi);
   tft.setCursor(SCREEN_WIDTH - 10 - rssiW, y + 4);
@@ -3635,20 +3598,20 @@ static void redrawList() {
     if (h > 0) {
       tft.fillRect(0, LIST_Y, SCREEN_WIDTH, h, TFT_BLACK);
     }
-    tft.setTextFont(1);
+    tft.setTextFont(2);
     tft.setTextSize(1);
     tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
     tft.setCursor(10, LIST_Y + 6);
     tft.print(s_scanning ? "Listening for known skimmer" : "Press Start to begin");
-    tft.setCursor(10, LIST_Y + 18);
+    tft.setCursor(10, LIST_Y + 30);
     tft.print(s_scanning ? "Bluetooth module names..." : "scanning for suspects.");
-    tft.setCursor(10, LIST_Y + 36);
-    tft.print("Looks for: HC-05, HM-10,");
-    tft.setCursor(10, LIST_Y + 48);
-    tft.print("JDY, BT-05, and similar.");
     tft.setCursor(10, LIST_Y + 66);
+    tft.print("Looks for: HC-05, HM-10,");
+    tft.setCursor(10, LIST_Y + 90);
+    tft.print("JDY, BT-05, and similar.");
+    tft.setCursor(10, LIST_Y + 126);
     tft.print("A match is a warning only,");
-    tft.setCursor(10, LIST_Y + 78);
+    tft.setCursor(10, LIST_Y + 150);
     tft.print("not proof of a skimmer.");
     s_listDirty = false;
     return;
@@ -4067,7 +4030,7 @@ void bleSkimmerSetup() {
   redrawTouchButtonBar();
   runUI();
   updateNavLabels();
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   updateHeader(true);
   redrawList();
 
@@ -4177,8 +4140,10 @@ OperationMode currentMode = BLE_MODULE;
 bool jammerActive = false;
 void updateTFT();
 
-#define SCREEN_HEIGHT 320
+#undef SCREEN_HEIGHT
+#define SCREEN_HEIGHT 480
 #define LINE_HEIGHT 12
+#undef MAX_LINES
 #define MAX_LINES (SCREEN_HEIGHT / LINE_HEIGHT)
 
 String Buffer[MAX_LINES];
@@ -4299,9 +4264,9 @@ void updateTFT() {
 
   const int bodyH = bleContentBottom() - 39;
   if (bodyH > 0) {
-    tft.fillRect(0, 39, 240, bodyH, TFT_BLACK);
+    tft.fillRect(0, 39, TFT_WIDTH, bodyH, TFT_BLACK);
   }
-  tft.fillRect(0, 19, 240, 16, DARK_GRAY);
+  tft.fillRect(0, 19, TFT_WIDTH, 16, DARK_GRAY);
 
   tft.setTextSize(1);
 
@@ -4335,8 +4300,8 @@ void updateTFT() {
     xPos += spacing;
   }
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
-  tft.drawFastHLine(0, 35, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
+  tft.drawFastHLine(0, 35, TFT_WIDTH, UI_LINE);
 }
 
 void checkModeChange() {
@@ -4449,11 +4414,12 @@ namespace BleSniffer { void exit(); }
 
 namespace BleScan {
 
-#define SCREEN_WIDTH  240
-#define SCREENHEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREENHEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
+#undef ICON_NUM
 #define ICON_NUM 2
 
 BLEScan* bleScan;
@@ -4474,12 +4440,12 @@ static constexpr int yshift = 30;
 
 // Deauther-like list geometry (bigger rows + paging + bottom nav/tab bar).
 static constexpr int LIST_HEADER_Y = 50;
-static constexpr int LIST_FIRST_ROW_Y = LIST_HEADER_Y + 20;
-static constexpr int LIST_ROW_H = 22;
+static constexpr int LIST_FIRST_ROW_Y = LIST_HEADER_Y + 36;
+static constexpr int LIST_ROW_H = 30;
 static int current_page = 0;
 
 static int bleListBottomY() {
-  return featureHasTouchNavBar() ? touchNavContentBottomY() - 4 : 300;
+  return featureHasTouchNavBar() ? touchNavContentBottomY() - 4 : 290;
 }
 
 static int bleDevicesPerPage() {
@@ -4489,7 +4455,7 @@ static int bleDevicesPerPage() {
 static void bleScanClearBody() {
   const int h = bleContentBottom() - 37;
   if (h > 0) {
-    tft.fillRect(0, 37, 240, h, TFT_BLACK);
+    tft.fillRect(0, 37, TFT_WIDTH, h, TFT_BLACK);
   }
 }
 
@@ -4510,7 +4476,7 @@ const unsigned long debounceTime = 200;
 
 static bool uiDrawn = false;
 
-static int iconX[ICON_NUM] = {220, 10};
+static int iconX[ICON_NUM] = {TFT_WIDTH - 34, 10};
 static const unsigned char* icons[ICON_NUM] = {
   bitmap_icon_undo,
   bitmap_icon_go_back
@@ -4629,8 +4595,7 @@ void displayScanning() {
   bleScanClearBody();
   tft.setTextSize(1);
   tft.setTextColor(GREEN);
-  tft.setCursor(10, LIST_HEADER_Y);
-  tft.println("Scanning.");
+  drawPanelText("Scanning.", 10, LIST_HEADER_Y, TFT_WIDTH - 20, 32, true, 4);
 
   loading(100, ORANGE, 0, 0, 3, true);
 /*
@@ -4642,8 +4607,7 @@ void displayScanning() {
     }
   }
 */
-  tft.setCursor(10, LIST_HEADER_Y + 15);
-  tft.println("Wait a moment.");
+  drawPanelText("Wait a moment.", 10, LIST_HEADER_Y + 38, TFT_WIDTH - 20, 24, true);
   delay(100);
   isScanning = false;
 }
@@ -4768,10 +4732,8 @@ void updateBLEList() {
   if (deviceCount <= 0) {
     bleScanClearBody();
     tft.setTextColor(GREEN);
-    tft.setCursor(10, LIST_HEADER_Y);
-    tft.println("No devices found.");
-    tft.setCursor(10, LIST_HEADER_Y + 12);
-    tft.println("Press Rescan.");
+    drawPanelText("No devices found.", 10, LIST_HEADER_Y, TFT_WIDTH - 20, 32, true, 4);
+    drawPanelText("Press Rescan.", 10, LIST_HEADER_Y + 38, TFT_WIDTH - 20, 24, true);
     drawTabBar("Rescan", false, "Prev", true, "Next", true);
     return;
   }
@@ -4798,8 +4760,7 @@ void updateBLEList() {
 
     tft.setCursor(10, y);
     tft.setTextColor(selected ? ORANGE : WHITE);
-    tft.print(selected ? "> " : "  ");
-    tft.println(name);
+    drawPanelText(String(selected ? "> " : "  ") + name, 10, y, SCREEN_WIDTH - 18, LIST_ROW_H - 1);
   };
 
   const bool pageChanged = (current_page != last_rendered_page);
@@ -4808,14 +4769,12 @@ void updateBLEList() {
   if (needFull) {
     bleScanClearBody();
     tft.setTextColor(GREEN);
-    tft.setCursor(10, LIST_HEADER_Y);
-    tft.println("Devices:");
+    drawPanelText("Devices:", 10, LIST_HEADER_Y, TFT_WIDTH - 130, 32, false, 4);
 
     char page_buf[20];
     snprintf(page_buf, sizeof(page_buf), "Page %d/%d", current_page + 1, totalPages);
-    tft.setCursor(180, LIST_HEADER_Y);
     tft.setTextColor(GREEN);
-    tft.println(page_buf);
+    drawPanelText(page_buf, TFT_WIDTH - 116, LIST_HEADER_Y, 112, 32, true);
 
     const int end_index = min(listStartIndex + bleDevicesPerPage(), deviceCount);
     for (int i = listStartIndex; i < end_index; i++) {
@@ -4863,46 +4822,38 @@ void displayBLEDetails() {
   tft.setTextSize(1);
 
   int y = 50;
-  tft.setCursor(10, y);
-  tft.print("Device: " + deviceName);
-  y += 20;
-  tft.setCursor(10, y);
-  tft.print("MAC: " + address);
-  y += 20;
-  tft.setCursor(10, y);
-  tft.print("RSSI: " + String(rssi) + " dBm");
-  y += 20;
-  tft.setCursor(10, y);
-  tft.print("Tx Power: " + String(txPower) + " dBm");
+  const int detailStep = min(48, (bleListBottomY() - y - 10) / 7);
+  const int detailHeight = min(36, detailStep - 2);
+  drawPanelText("Device: " + deviceName, 10, y, TFT_WIDTH - 20, detailHeight, false, 4);
+  y += detailStep;
+  drawPanelText("MAC: " + address, 10, y, TFT_WIDTH - 20, detailHeight, false, 4);
+  y += detailStep;
+  drawPanelText("RSSI: " + String(rssi) + " dBm", 10, y, TFT_WIDTH - 20, detailHeight, false, 4);
+  y += detailStep;
+  drawPanelText("Tx Power: " + String(txPower) + " dBm", 10, y, TFT_WIDTH - 20, detailHeight, false, 4);
 
   if (device.haveServiceUUID()) {
-    y += 20;
-    tft.setCursor(10, y);
-    tft.print("Service UUID: " + String(device.getServiceUUID().toString().c_str()));
+    y += detailStep;
+    drawPanelText("Service UUID: " + String(device.getServiceUUID().toString().c_str()), 10, y, TFT_WIDTH - 20, detailHeight, false, 4);
   } else {
-    y += 20;
-    tft.setCursor(10, y);
-    tft.print("No Service UUID");
+    y += detailStep;
+    drawPanelText("No Service UUID", 10, y, TFT_WIDTH - 20, detailHeight, false, 4);
   }
   if (device.haveManufacturerData()) {
     String manufacturerData = String((char*)device.getManufacturerData().c_str());
-    y += 20;
-    tft.setCursor(10, y);
-    tft.print("Manufacturer: " + manufacturerData);
+    y += detailStep;
+    drawPanelText("Manufacturer: " + manufacturerData, 10, y, TFT_WIDTH - 20, detailHeight, false, 4);
   } else {
-    y += 20;
-    tft.setCursor(10, y);
-    tft.print("No Manufacturer Data");
+    y += detailStep;
+    drawPanelText("No Manufacturer Data", 10, y, TFT_WIDTH - 20, detailHeight, false, 4);
   }
   if (device.haveServiceData()) {
     String serviceData = String((char*)device.getServiceData().c_str());
-    y += 30;
-    tft.setCursor(10, y);
-    tft.print("Service Data: " + serviceData);
+    y += detailStep;
+    drawPanelText("Service Data: " + serviceData, 10, y, TFT_WIDTH - 20, detailHeight, false, 4);
   } else {
-    y += 30;
-    tft.setCursor(10, y);
-    tft.print("No Service Data");
+    y += detailStep;
+    drawPanelText("No Service Data", 10, y, TFT_WIDTH - 20, detailHeight, false, 4);
   }
 
   drawTabBar("Rescan", false, "", true, "Back", false);
@@ -4913,7 +4864,7 @@ void runUI() {
   static int iconY = STATUS_BAR_Y_OFFSET;
 
   if (!uiDrawn) {
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
     tft.fillRect(0, STATUS_BAR_Y_OFFSET, SCREEN_WIDTH, STATUS_BAR_HEIGHT, DARK_GRAY);
 
     for (int i = 0; i < ICON_NUM; i++) {
@@ -5099,7 +5050,7 @@ void bleScanLoop() {
     bleSelectCurrentDevice();
   }
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   handleButtons();
 
   runUI();
@@ -5276,31 +5227,27 @@ int backgroundNoise[CHANNELS] = {0};
 volatile bool scanning = true;
 static bool s_radioReady = false;
 
-static constexpr int kScannerGraphTop = 190;
+static constexpr int kScannerGraphTop = 268;
 static constexpr int kScannerLogBottom = kScannerGraphTop - 6;
 static constexpr int kScannerToolbarBottom = 36;
 static constexpr int kScannerToolbarGap = 8;
 static constexpr int kScannerBoxPad = 4;
-static constexpr int kScannerBoxHeaderH = 15;
+static constexpr int kScannerBoxHeaderH = 22;
 static constexpr int kScannerStatusY = kScannerToolbarBottom + kScannerToolbarGap;
 static constexpr int kScannerGraphMarginX = 6;
-static constexpr int kScannerBarColGap = 10;
-#if BOARD_HAS_ESP32S3
-static constexpr int kScannerBarsPerCol = 64;
-#else
-static constexpr int kScannerBarsPerCol = 32;
-#endif
 static constexpr int kScannerStatusLineCount = 6;
 static constexpr int kScannerStatusTextY = kScannerStatusY + kScannerBoxHeaderH;
-static constexpr int kScannerStatusBoxH = 91;
+static constexpr int kScannerStatusBoxH = 134;
 static constexpr int kScannerLogGap = 4;
-static constexpr int kScannerLogBoxH = 49;
+static constexpr int kScannerLogBoxH = 60;
 static constexpr int kScannerLogBoxTop = kScannerStatusY + kScannerStatusBoxH + kScannerLogGap;
 static constexpr int kScannerLogStartY = kScannerLogBoxTop + kScannerBoxHeaderH;
 static constexpr int kScannerLogEndY = kScannerLogBoxTop + kScannerLogBoxH - 2;
 
+#undef SCREEN_HEIGHT
 #define SCREEN_HEIGHT 180
 #define LINE_HEIGHT 12
+static constexpr int kScannerRowHeight = 18;
 #define MAX_LINES (SCREEN_HEIGHT / LINE_HEIGHT)
 
 String Buffer[MAX_LINES];
@@ -5429,15 +5376,14 @@ void Print(String text, uint16_t color, bool extraSpace = false) {
     if (bufIndex < 3) {
       return;
     }
-    const int yPos = kScannerLogStartY + (bufIndex - 3) * LINE_HEIGHT;
-    if (yPos + LINE_HEIGHT > kScannerLogEndY) {
+    const int yPos = kScannerLogStartY + (bufIndex - 3) * kScannerRowHeight;
+    if (yPos + kScannerRowHeight > kScannerLogEndY) {
       return;
     }
-    tft.fillRect(8, yPos, tft.width() - 16, LINE_HEIGHT, TFT_BLACK);
+    tft.fillRect(8, yPos, tft.width() - 16, kScannerRowHeight, TFT_BLACK);
     tft.setTextSize(1);
     tft.setTextColor(Buffercolor[bufIndex], TFT_BLACK);
-    tft.setCursor(8, yPos);
-    tft.print(Buffer[bufIndex]);
+    drawPanelText(Buffer[bufIndex], 8, yPos, tft.width() - 16, kScannerRowHeight);
   };
 
   if (scrolled) {
@@ -5585,14 +5531,16 @@ void scan() {
 }
 
 void runUI() {
-#define SCREEN_WIDTH  240
-#define SCREEN_HEIGHT 320
+#define SCREEN_WIDTH  320
+#undef SCREEN_HEIGHT
+#define SCREEN_HEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
+#undef ICON_NUM
 #define ICON_NUM 3
 
-  static int iconX[ICON_NUM] = {170, 210, 10};
+  static int iconX[ICON_NUM] = {TFT_WIDTH - 74, TFT_WIDTH - 34, 10};
   static int iconY = STATUS_BAR_Y_OFFSET;
 
   static const unsigned char* icons[ICON_NUM] = {
@@ -5605,10 +5553,9 @@ void runUI() {
 
     tft.fillRect(0, 20, 160, 16, DARK_GRAY);
     tft.setTextColor(UI_TEXT, DARK_GRAY);
-    tft.setCursor(35, 24);
-    tft.print("2.4GHz Scanner");
+    drawPanelText("2.4GHz Scanner", 32, 21, 126, 18, true);
 
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
     tft.fillRect(160, STATUS_BAR_Y_OFFSET, SCREEN_WIDTH, STATUS_BAR_HEIGHT, DARK_GRAY);
 
     for (int i = 0; i < ICON_NUM; i++) {
@@ -5752,7 +5699,7 @@ struct ScannerPlotLayout {
 
 static ScannerPlotLayout s_plot;
 static uint8_t s_smoothValues[N];
-static uint8_t s_prevBarPx[N];
+static uint16_t s_prevBarPx[N];
 static bool s_graphChromeDrawn = false;
 static int s_lastPeakCh = -1;
 static uint8_t s_lastPeakVal = 0;
@@ -5767,17 +5714,8 @@ static uint16_t s_statusLineColor[kScannerStatusLineCount];
 static bool s_statusStaticDrawn = false;
 
 
-static int scannerBarCol0X() {
-  const int barsSpan = (kScannerBarsPerCol * 2) + kScannerBarColGap;
-  return s_plot.axisX + max(0, (s_plot.plotWidth - barsSpan) / 2);
-}
-
 static int scannerBarX(int ch) {
-  const int col0 = scannerBarCol0X();
-  if (ch < kScannerBarsPerCol) {
-    return col0 + ch;
-  }
-  return col0 + kScannerBarsPerCol + kScannerBarColGap + (ch - kScannerBarsPerCol);
+  return s_plot.axisX + 1 + ch * (s_plot.plotWidth - 2) / N;
 }
 
 static constexpr int kScannerGridDivisions = 4;
@@ -5846,11 +5784,11 @@ static void scannerEnsurePlotLayout() {
   s_plot.graphTop = kScannerGraphTop;
   s_plot.axisX = kScannerGraphMarginX;
   s_plot.plotRight = screenW - kScannerGraphMarginX;
-  s_plot.plotTop = s_plot.graphTop + 12;
-  s_plot.plotBottom = bleContentBottom() - 13;
+  s_plot.plotTop = s_plot.graphTop + 22;
+  s_plot.plotBottom = bleContentBottom() - 22;
   s_plot.plotHeight = s_plot.plotBottom - s_plot.plotTop;
   s_plot.plotWidth = s_plot.plotRight - s_plot.axisX;
-  s_plot.maxBarHeight = s_plot.plotHeight;
+  s_plot.maxBarHeight = s_plot.plotHeight - 3;
   s_plot.valid = s_plot.plotWidth >= 32 && s_plot.plotHeight >= 10;
 }
 
@@ -5874,17 +5812,17 @@ static void scannerDrawGraphChrome() {
 
   tft.setTextSize(1);
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-  tft.drawString("2.4 GHz Spectrum", (screenW - 96) / 2, s_plot.graphTop + 2);
+  drawPanelText("2.4 GHz Spectrum", 0, s_plot.graphTop, screenW, 22, true);
 
   const int labelY = s_plot.plotBottom + 2;
   const int endMhz = 2400 + N - 1;
   char lo[8], mid[8], hi[8];
-  snprintf(lo, sizeof(lo), "2.40");
-  snprintf(mid, sizeof(mid), "2.%02u", (unsigned)((2400 + N / 2) % 100));
-  snprintf(hi, sizeof(hi), "2.%02u", (unsigned)(endMhz % 100));
-  tft.drawString(lo, s_plot.axisX + 2, labelY);
-  tft.drawString(mid, s_plot.axisX + s_plot.plotWidth / 2 - 8, labelY);
-  tft.drawString(hi, s_plot.plotRight - 24, labelY);
+  snprintf(lo, sizeof(lo), "2.400");
+  snprintf(mid, sizeof(mid), "2.%03d", 400 + N / 2);
+  snprintf(hi, sizeof(hi), "2.%03d", endMhz - 2000);
+  drawPanelText(lo, s_plot.axisX, labelY, 62, 18, true);
+  drawPanelText(mid, s_plot.axisX + s_plot.plotWidth / 2 - 31, labelY, 62, 18, true);
+  drawPanelText(hi, s_plot.plotRight - 62, labelY, 62, 18, true);
 
   s_graphChromeDrawn = true;
   memset(s_prevBarPx, 0, sizeof(s_prevBarPx));
@@ -5998,13 +5936,12 @@ static void scannerUpdateLedFeedback(uint8_t strengthPct) {
 }
 
 static void scannerDrawStatusLine(int line, const String& text, uint16_t color) {
-  const int y = kScannerStatusTextY + line * LINE_HEIGHT;
+  const int y = kScannerStatusTextY + line * kScannerRowHeight;
   const String fitted = scannerFitStatusText(text);
-  tft.fillRect(8, y, tft.width() - 16, LINE_HEIGHT, TFT_BLACK);
+  tft.fillRect(8, y, tft.width() - 16, kScannerRowHeight, TFT_BLACK);
   tft.setTextSize(1);
   tft.setTextColor(color, TFT_BLACK);
-  tft.setCursor(8, y);
-  tft.print(fitted);
+  drawPanelText(fitted, 8, y, tft.width() - 16, kScannerRowHeight);
 }
 
 static void scannerDrawStatusLineIfChanged(int line, const String& text, uint16_t color) {
@@ -6026,8 +5963,8 @@ static void scannerDrawTextBoxes() {
   tft.drawRoundRect(4, kScannerLogBoxTop, tft.width() - 8, kScannerLogBoxH, 3, UI_LINE);
   tft.setTextSize(1);
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-  tft.drawString("RF Status", 8, kScannerStatusY + 3);
-  tft.drawString("Activity", 8, kScannerLogBoxTop + 3);
+  drawPanelText("RF Status", 8, kScannerStatusY, tft.width() - 16, kScannerBoxHeaderH);
+  drawPanelText("Activity", 8, kScannerLogBoxTop, tft.width() - 16, kScannerBoxHeaderH);
 }
 
 static void scannerDrawStaticStatusLines() {
@@ -6129,14 +6066,17 @@ static void scannerUpdateBarColumn(int ch, int newPx, int oldPx) {
   const int x = scannerBarX(ch);
   const uint16_t bg = 0x0842;
 
+  const int width = min(2, max(1, scannerBarX(ch + 1) - x));
   if (newPx < oldPx) {
-    tft.fillRect(x, s_plot.plotBottom - oldPx, 1, oldPx - newPx, bg);
-    scannerRestoreColumnDecor(x);
+    tft.fillRect(x, s_plot.plotBottom - oldPx, width, oldPx - newPx, bg);
+    for (int dx = 0; dx < width; ++dx) scannerRestoreColumnDecor(x + dx);
+    // Grid restoration may have overwritten the remaining bar.
+    oldPx = 0;
   }
   if (newPx > oldPx) {
-    tft.fillRect(x, s_plot.plotBottom - newPx, 1, newPx - oldPx, UI_WARN);
+    tft.fillRect(x, s_plot.plotBottom - newPx, width, newPx - oldPx, UI_WARN);
   }
-  s_prevBarPx[ch] = (uint8_t)newPx;
+  s_prevBarPx[ch] = (uint16_t)newPx;
 }
 
 static void scannerSmoothFrame(const uint8_t* frameHits, int count) {
@@ -6161,10 +6101,7 @@ static int scannerValueToBarPx(uint8_t val, uint8_t peakVal) {
   }
 
   const int maxH = s_plot.maxBarHeight;
-  if (peakVal == 0 || val >= peakVal) {
-    return min(maxH, max(kScannerMinBarPx, (int)val));
-  }
-
+  if (peakVal == 0) return 0;
   const int span = maxH - kScannerMinBarPx;
   int scaled = kScannerMinBarPx + (span * (int)val) / (int)peakVal;
   return min(maxH, max(kScannerMinBarPx, scaled));
@@ -6342,7 +6279,7 @@ OperationMode currentMode = WiFi_MODULE;
 bool jammerActive = false;
 void updateTFT();
 
-#define SCREEN_HEIGHT 320
+#define SCREEN_HEIGHT 480
 #define LINE_HEIGHT 12
 #define MAX_LINES (SCREEN_HEIGHT / LINE_HEIGHT)
 
@@ -6466,7 +6403,7 @@ static bool initializeRadios() {
 }
 
 void updateTFT() {
-  tft.fillRect(0, 19, 240, 16, DARK_GRAY);
+  tft.fillRect(0, 19, TFT_WIDTH, 16, DARK_GRAY);
 
   tft.setTextSize(1);
 
@@ -6500,8 +6437,8 @@ void updateTFT() {
     xPos += spacing;
   }
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
-  tft.drawFastHLine(0, 35, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
+  tft.drawFastHLine(0, 35, TFT_WIDTH, UI_LINE);
 
 }
 
@@ -6628,7 +6565,7 @@ void prokillLoop() {
 
   if (!jammerActive) {
     maintainTouchNavBar();
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
     delay(1);
   }
 }
@@ -6717,11 +6654,11 @@ namespace EsbSniffer {
 static constexpr int kEsbPayloadMax = 32;
 static constexpr int kEsbMaxLogLines = 16;
 static constexpr int kEsbStatusLines = 4;
-static constexpr int kEsbLineHeight = 12;
+static constexpr int kEsbLineHeight = 18;
 static constexpr int kEsbToolbarBottom = 36;
 static constexpr int kEsbToolbarGap = 8;
 static constexpr int kEsbStatusY = kEsbToolbarBottom + kEsbToolbarGap;
-static constexpr int kEsbBoxHeaderH = 15;
+static constexpr int kEsbBoxHeaderH = 22;
 static constexpr int kEsbStatusTextY = kEsbStatusY + kEsbBoxHeaderH;
 static constexpr int kEsbStatusBoxH = kEsbBoxHeaderH + (kEsbStatusLines * kEsbLineHeight) + 4;
 static constexpr int kEsbLogGap = 4;
@@ -7006,7 +6943,7 @@ static void esbAppendLogLine(const String& text, uint16_t color) {
 }
 
 static constexpr int kEsbStatPadX = 10;
-static constexpr int kEsbStatValueX = 70;
+static constexpr int kEsbStatValueX = 90;
 static constexpr int kEsbStatTextDy = 2;
 
 static void esbPaintTextLine(int x, int y, int maxW, int lineH,
@@ -7017,7 +6954,7 @@ static void esbPaintTextLine(int x, int y, int maxW, int lineH,
   }
   tft.setTextDatum(TL_DATUM);
   tft.setTextSize(1);
-  const int newW = text.length() ? (tft.textWidth(text) + 2) : 0;
+  const int newW = text.length() ? min((int)maxW, tft.textWidth(text, 2) + 2) : 0;
   int clearW = cacheW > newW ? cacheW : newW;
   if (clearW < 8) {
     clearW = maxW;
@@ -7028,8 +6965,7 @@ static void esbPaintTextLine(int x, int y, int maxW, int lineH,
   tft.fillRect(x, y, clearW, lineH, TFT_BLACK);
   if (text.length()) {
     tft.setTextColor(color, TFT_BLACK);
-    tft.setCursor(x, y + kEsbStatTextDy);
-    tft.print(text);
+    drawPanelText(text, x, y, maxW, lineH);
   }
   cacheText = text;
   cacheColor = color;
@@ -7081,18 +7017,15 @@ static void esbDrawTextBoxes() {
   tft.setTextDatum(TL_DATUM);
   tft.setTextSize(1);
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-  tft.setCursor(kEsbStatPadX, kEsbStatusY + 3);
-  tft.print("Capture");
-  tft.setCursor(kEsbStatPadX, kEsbLogBoxTop + 3);
-  tft.print("Packets");
+  drawPanelText("Capture", kEsbStatPadX, kEsbStatusY, tft.width() - 20, kEsbBoxHeaderH);
+  drawPanelText("Packets", kEsbStatPadX, kEsbLogBoxTop, tft.width() - 20, kEsbBoxHeaderH);
 
   // Fixed label column — values update independently at kEsbStatValueX.
   static const char* kLabels[kEsbStatusLines] = {"Ch", "Pkts", "SD", "Mode"};
   for (int i = 0; i < kEsbStatusLines; i++) {
     const int y = kEsbStatusTextY + i * kEsbLineHeight + kEsbStatTextDy;
     tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-    tft.setCursor(kEsbStatPadX, y);
-    tft.print(kLabels[i]);
+    drawPanelText(kLabels[i], kEsbStatPadX, y - kEsbStatTextDy, kEsbStatValueX - kEsbStatPadX - 3, kEsbLineHeight);
     s_statusText[i] = "";
     s_statusColor[i] = 0;
     s_statusDrawnW[i] = 0;
@@ -7332,7 +7265,7 @@ void runUI() {
   static constexpr int kIconSz = 16;
   static constexpr int kIconN = 5;
   // Same spacing as BleSpoofer: back @10, then 40px steps from 90.
-  static int iconX[kIconN] = {90, 130, 170, 210, 10};
+  static int iconX[kIconN] = {TFT_WIDTH - 154, TFT_WIDTH - 114, TFT_WIDTH - 74, TFT_WIDTH - 34, 10};
   static int iconY = kBarY;
 
   static const unsigned char* icons[kIconN] = {
@@ -7344,15 +7277,15 @@ void runUI() {
   };
 
   if (!uiDrawn) {
-    tft.fillRect(0, kBarY, 240, kBarH, DARK_GRAY);
+    tft.fillRect(0, kBarY, TFT_WIDTH, kBarH, DARK_GRAY);
 
     for (int i = 0; i < kIconN; i++) {
       if (icons[i] != NULL) {
         drawToolbarIcon(iconX[i], iconY, icons[i], UI_ICON);
       }
     }
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
-    tft.drawFastHLine(0, kBarY + kBarH, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
+    tft.drawFastHLine(0, kBarY + kBarH, TFT_WIDTH, UI_LINE);
     uiDrawn = true;
   }
 
@@ -7562,11 +7495,11 @@ static constexpr int kRpMaxLogLines = ESP32DIV_ESB_RP_LOG_LINES;
 #endif
 static constexpr int kRpStatusLines = 3;
 static constexpr int kRpSelVisible = 5;
-static constexpr int kRpLineHeight = 12;
+static constexpr int kRpLineHeight = 18;
 static constexpr int kRpToolbarBottom = 36;
 static constexpr int kRpToolbarGap = 8;
 static constexpr int kRpStatusY = kRpToolbarBottom + kRpToolbarGap;
-static constexpr int kRpBoxHeaderH = 15;
+static constexpr int kRpBoxHeaderH = 22;
 static constexpr int kRpStatusTextY = kRpStatusY + kRpBoxHeaderH;
 static constexpr int kRpStatusBoxH = kRpBoxHeaderH + (kRpStatusLines * kRpLineHeight) + 4;
 static constexpr int kRpPanelGap = 4;
@@ -7578,7 +7511,7 @@ static constexpr int kRpLogBoxTop = kRpSelBoxTop + kRpSelBoxH + kRpPanelGap;
 static constexpr int kRpLogStartY = kRpLogBoxTop + kRpBoxHeaderH;
 static constexpr int kRpLogBottomPad = 4;
 static constexpr int kRpStatPadX = 10;
-static constexpr int kRpStatValueX = 70;
+static constexpr int kRpStatValueX = 90;
 static constexpr int kRpStatTextDy = 2;
 static constexpr uint32_t kRpUiMinIntervalMs = 100;
 static constexpr uint32_t kRpHopIntervalMs = 80;
@@ -7754,15 +7687,14 @@ static void rpPaintTextLine(int x, int y, int maxW, int lineH,
   if (cacheText == text && cacheColor == color) return;
   tft.setTextDatum(TL_DATUM);
   tft.setTextSize(1);
-  const int newW = text.length() ? (tft.textWidth(text) + 2) : 0;
+  const int newW = text.length() ? min((int)maxW, tft.textWidth(text, 2) + 2) : 0;
   int clearW = cacheW > newW ? cacheW : newW;
   if (clearW < 8) clearW = maxW;
   if (clearW > maxW) clearW = maxW;
   tft.fillRect(x, y, clearW, lineH, TFT_BLACK);
   if (text.length()) {
     tft.setTextColor(color, TFT_BLACK);
-    tft.setCursor(x, y + kRpStatTextDy);
-    tft.print(text);
+    drawPanelText(text, x, y, maxW, lineH);
   }
   cacheText = text;
   cacheColor = color;
@@ -7930,19 +7862,15 @@ static void rpDrawTextBoxes() {
   tft.setTextDatum(TL_DATUM);
   tft.setTextSize(1);
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-  tft.setCursor(kRpStatPadX, kRpStatusY + 3);
-  tft.print("Replay");
-  tft.setCursor(kRpStatPadX, kRpSelBoxTop + 3);
-  tft.print("Select");
-  tft.setCursor(kRpStatPadX, kRpLogBoxTop + 3);
-  tft.print("Activity");
+  drawPanelText("Replay", kRpStatPadX, kRpStatusY, tft.width() - 20, kRpBoxHeaderH);
+  drawPanelText("Select", kRpStatPadX, kRpSelBoxTop, tft.width() - 20, kRpBoxHeaderH);
+  drawPanelText("Activity", kRpStatPadX, kRpLogBoxTop, tft.width() - 20, kRpBoxHeaderH);
 
   static const char* kLabels[kRpStatusLines] = {"Ch", "Saved", "State"};
   for (int i = 0; i < kRpStatusLines; i++) {
     const int y = kRpStatusTextY + i * kRpLineHeight + kRpStatTextDy;
     tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-    tft.setCursor(kRpStatPadX, y);
-    tft.print(kLabels[i]);
+    drawPanelText(kLabels[i], kRpStatPadX, y - kRpStatTextDy, kRpStatValueX - kRpStatPadX - 3, kRpLineHeight);
     s_statusText[i] = "";
     s_statusColor[i] = 0;
     s_statusDrawnW[i] = 0;
@@ -8199,7 +8127,7 @@ void runUI() {
   static constexpr int kBarH = 20;
   static constexpr int kIconSz = 16;
   static constexpr int kIconN = 5;
-  static int iconX[kIconN] = {90, 130, 170, 210, 10};
+  static int iconX[kIconN] = {TFT_WIDTH - 154, TFT_WIDTH - 114, TFT_WIDTH - 74, TFT_WIDTH - 34, 10};
   static int iconY = kBarY;
   static const unsigned char* icons[kIconN] = {
     bitmap_icon_LEFT,
@@ -8210,12 +8138,12 @@ void runUI() {
   };
 
   if (!uiDrawn) {
-    tft.fillRect(0, kBarY, 240, kBarH, DARK_GRAY);
+    tft.fillRect(0, kBarY, TFT_WIDTH, kBarH, DARK_GRAY);
     for (int i = 0; i < kIconN; i++) {
       if (icons[i]) drawToolbarIcon(iconX[i], iconY, icons[i], UI_ICON);
     }
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
-    tft.drawFastHLine(0, kBarY + kBarH, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
+    tft.drawFastHLine(0, kBarY + kBarH, TFT_WIDTH, UI_LINE);
     uiDrawn = true;
   }
 
@@ -8391,11 +8319,11 @@ static constexpr int kMjPayloadMax = 32;
 static constexpr int kMjMaxDevices = 12;
 static constexpr int kMjMaxLogLines = 16;
 static constexpr int kMjStatusLines = 4;
-static constexpr int kMjLineHeight = 12;
+static constexpr int kMjLineHeight = 18;
 static constexpr int kMjToolbarBottom = 36;
 static constexpr int kMjToolbarGap = 8;
 static constexpr int kMjStatusY = kMjToolbarBottom + kMjToolbarGap;
-static constexpr int kMjBoxHeaderH = 15;
+static constexpr int kMjBoxHeaderH = 22;
 static constexpr int kMjStatusTextY = kMjStatusY + kMjBoxHeaderH;
 static constexpr int kMjStatusBoxH = kMjBoxHeaderH + (kMjStatusLines * kMjLineHeight) + 4;
 static constexpr int kMjLogGap = 4;
@@ -8703,7 +8631,7 @@ static void mjAppendLogLine(const String& text, uint16_t color) {
 }
 
 static constexpr int kMjStatPadX = 10;
-static constexpr int kMjStatValueX = 70;
+static constexpr int kMjStatValueX = 90;
 static constexpr int kMjStatTextDy = 2;
 
 static void mjPaintTextLine(int x, int y, int maxW, int lineH,
@@ -8714,7 +8642,7 @@ static void mjPaintTextLine(int x, int y, int maxW, int lineH,
   }
   tft.setTextDatum(TL_DATUM);
   tft.setTextSize(1);
-  const int newW = text.length() ? (tft.textWidth(text) + 2) : 0;
+  const int newW = text.length() ? min((int)maxW, tft.textWidth(text, 2) + 2) : 0;
   int clearW = cacheW > newW ? cacheW : newW;
   if (clearW < 8) {
     clearW = maxW;
@@ -8725,8 +8653,7 @@ static void mjPaintTextLine(int x, int y, int maxW, int lineH,
   tft.fillRect(x, y, clearW, lineH, TFT_BLACK);
   if (text.length()) {
     tft.setTextColor(color, TFT_BLACK);
-    tft.setCursor(x, y + kMjStatTextDy);
-    tft.print(text);
+    drawPanelText(text, x, y, maxW, lineH);
   }
   cacheText = text;
   cacheColor = color;
@@ -8778,17 +8705,14 @@ static void mjDrawTextBoxes() {
   tft.setTextDatum(TL_DATUM);
   tft.setTextSize(1);
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-  tft.setCursor(kMjStatPadX, kMjStatusY + 3);
-  tft.print("Scan Status");
-  tft.setCursor(kMjStatPadX, kMjLogBoxTop + 3);
-  tft.print("Devices");
+  drawPanelText("Scan Status", kMjStatPadX, kMjStatusY, tft.width() - 20, kMjBoxHeaderH);
+  drawPanelText("Devices", kMjStatPadX, kMjLogBoxTop, tft.width() - 20, kMjBoxHeaderH);
 
   static const char* kLabels[kMjStatusLines] = {"Ch", "Found", "Mode", "State"};
   for (int i = 0; i < kMjStatusLines; i++) {
     const int y = kMjStatusTextY + i * kMjLineHeight + kMjStatTextDy;
     tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-    tft.setCursor(kMjStatPadX, y);
-    tft.print(kLabels[i]);
+    drawPanelText(kLabels[i], kMjStatPadX, y - kMjStatTextDy, kMjStatValueX - kMjStatPadX - 3, kMjLineHeight);
     s_statusText[i] = "";
     s_statusColor[i] = 0;
     s_statusDrawnW[i] = 0;
@@ -9104,7 +9028,7 @@ void runUI() {
   static constexpr int kIconSz = 16;
   static constexpr int kIconN = 3;
   // Same 3-icon spacing as Scanner: 170 / 210 / 10.
-  static int iconX[kIconN] = {170, 210, 10};
+  static int iconX[kIconN] = {TFT_WIDTH - 74, TFT_WIDTH - 34, 10};
   static int iconY = kBarY;
 
   static const unsigned char* icons[kIconN] = {
@@ -9114,14 +9038,14 @@ void runUI() {
   };
 
   if (!uiDrawn) {
-    tft.fillRect(0, kBarY, 240, kBarH, DARK_GRAY);
+    tft.fillRect(0, kBarY, TFT_WIDTH, kBarH, DARK_GRAY);
     for (int i = 0; i < kIconN; i++) {
       if (icons[i] != NULL) {
         drawToolbarIcon(iconX[i], iconY, icons[i], UI_ICON);
       }
     }
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
-    tft.drawFastHLine(0, kBarY + kBarH, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
+    tft.drawFastHLine(0, kBarY + kBarH, TFT_WIDTH, UI_LINE);
     uiDrawn = true;
   }
 
@@ -9284,11 +9208,11 @@ static constexpr int kInjPayloadMax = 32;
 static constexpr int kInjMaxTargets = kMjSharedMax;
 static constexpr int kInjMaxLogLines = 14;
 static constexpr int kInjStatusLines = 4;
-static constexpr int kInjLineHeight = 12;
+static constexpr int kInjLineHeight = 18;
 static constexpr int kInjToolbarBottom = 36;
 static constexpr int kInjToolbarGap = 8;
 static constexpr int kInjStatusY = kInjToolbarBottom + kInjToolbarGap;
-static constexpr int kInjBoxHeaderH = 15;
+static constexpr int kInjBoxHeaderH = 22;
 static constexpr int kInjStatusTextY = kInjStatusY + kInjBoxHeaderH;
 static constexpr int kInjStatusBoxH = kInjBoxHeaderH + (kInjStatusLines * kInjLineHeight) + 4;
 static constexpr int kInjLogGap = 4;
@@ -9435,7 +9359,7 @@ static bool injLooksLikeLogitech(const uint8_t* p, int len) {
 }
 
 static constexpr int kInjStatPadX = 10;
-static constexpr int kInjStatValueX = 70;
+static constexpr int kInjStatValueX = 90;
 static constexpr int kInjStatTextDy = 2;
 
 static void injPaintTextLine(int x, int y, int maxW, int lineH,
@@ -9444,15 +9368,14 @@ static void injPaintTextLine(int x, int y, int maxW, int lineH,
   if (cacheText == text && cacheColor == color) return;
   tft.setTextDatum(TL_DATUM);
   tft.setTextSize(1);
-  const int newW = text.length() ? (tft.textWidth(text) + 2) : 0;
+  const int newW = text.length() ? min((int)maxW, tft.textWidth(text, 2) + 2) : 0;
   int clearW = cacheW > newW ? cacheW : newW;
   if (clearW < 8) clearW = maxW;
   if (clearW > maxW) clearW = maxW;
   tft.fillRect(x, y, clearW, lineH, TFT_BLACK);
   if (text.length()) {
     tft.setTextColor(color, TFT_BLACK);
-    tft.setCursor(x, y + kInjStatTextDy);
-    tft.print(text);
+    drawPanelText(text, x, y, maxW, lineH);
   }
   cacheText = text;
   cacheColor = color;
@@ -9553,17 +9476,14 @@ static void injDrawTextBoxes() {
   tft.setTextDatum(TL_DATUM);
   tft.setTextSize(1);
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-  tft.setCursor(kInjStatPadX, kInjStatusY + 3);
-  tft.print("Inject");
-  tft.setCursor(kInjStatPadX, kInjLogBoxTop + 3);
-  tft.print("Activity");
+  drawPanelText("Inject", kInjStatPadX, kInjStatusY, tft.width() - 20, kInjBoxHeaderH);
+  drawPanelText("Activity", kInjStatPadX, kInjLogBoxTop, tft.width() - 20, kInjBoxHeaderH);
 
   static const char* kLabels[kInjStatusLines] = {"Target", "Ch", "Payload", "State"};
   for (int i = 0; i < kInjStatusLines; i++) {
     const int y = kInjStatusTextY + i * kInjLineHeight + kInjStatTextDy;
     tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-    tft.setCursor(kInjStatPadX, y);
-    tft.print(kLabels[i]);
+    drawPanelText(kLabels[i], kInjStatPadX, y - kInjStatTextDy, kInjStatValueX - kInjStatPadX - 3, kInjLineHeight);
     s_statusText[i] = "";
     s_statusColor[i] = 0;
     s_statusDrawnW[i] = 0;
@@ -9961,7 +9881,7 @@ void runUI() {
   static constexpr int kBarH = 20;
   static constexpr int kIconSz = 16;
   static constexpr int kIconN = 5;
-  static int iconX[kIconN] = {90, 130, 170, 210, 10};
+  static int iconX[kIconN] = {TFT_WIDTH - 154, TFT_WIDTH - 114, TFT_WIDTH - 74, TFT_WIDTH - 34, 10};
   static int iconY = kBarY;
   static const unsigned char* icons[kIconN] = {
     bitmap_icon_LEFT,
@@ -9972,12 +9892,12 @@ void runUI() {
   };
 
   if (!uiDrawn) {
-    tft.fillRect(0, kBarY, 240, kBarH, DARK_GRAY);
+    tft.fillRect(0, kBarY, TFT_WIDTH, kBarH, DARK_GRAY);
     for (int i = 0; i < kIconN; i++) {
       if (icons[i]) drawToolbarIcon(iconX[i], iconY, icons[i], UI_ICON);
     }
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
-    tft.drawFastHLine(0, kBarY + kBarH, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
+    tft.drawFastHLine(0, kBarY + kBarH, TFT_WIDTH, UI_LINE);
     uiDrawn = true;
   }
 
@@ -10134,8 +10054,8 @@ void exit() {
 
 namespace BleSniffer {
 
-#define SCREEN_WIDTH  240
-#define SCREENHEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREENHEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
@@ -10143,16 +10063,18 @@ namespace BleSniffer {
 
 static bool uiDrawn = false;
 
-static int iconX[ICON_NUM] = {170, 210, 10};
+static int iconX[ICON_NUM] = {TFT_WIDTH - 74, TFT_WIDTH - 34, 10};
 static const unsigned char* icons[ICON_NUM] = {
   bitmap_icon_undo,
   bitmap_icon_eye2,
   bitmap_icon_go_back
 };
 
-#define HEADER_HEIGHT 20
+#define HEADER_HEIGHT 32
 #define STATUS_DOT_SIZE 8
-#define LINE_HEIGHT 16
+#undef LINE_HEIGHT
+#define LINE_HEIGHT 24
+#undef MAX_LINES
 #define MAX_LINES 16
 #define MAX_DEVICES 32
 #define SCAN_INTERVAL 5000
@@ -10161,7 +10083,7 @@ static const unsigned char* icons[ICON_NUM] = {
 #define ALERT_FLASH_DURATION 1000
 #define SEPARATOR_THICKNESS 1
 #define SEPARATOR_MARGIN 5
-#define Y_OFFSET 37
+#define Y_OFFSET 41
 
 struct Config {
   static constexpr int tftRotation = 0;
@@ -10239,7 +10161,8 @@ private:
   }
 
   static int snifferVisibleLines() {
-    return bleMaxLinesInZone(snifferContentTop(), LINE_HEIGHT);
+    const int rows = bleMaxLinesInZone(snifferContentTop(), LINE_HEIGHT);
+    return rows < MAX_LINES ? rows : MAX_LINES;
   }
 
   static bool snifferLineFits(int lineIndex) {
@@ -10256,9 +10179,9 @@ private:
 
     setupTouchscreen();
     {
-      const int bodyH = bleContentBottom() - 37;
+      const int bodyH = bleContentBottom() - Y_OFFSET;
       if (bodyH > 0) {
-        tft.fillRect(0, 37, 240, bodyH, TFT_BLACK);
+        tft.fillRect(0, Y_OFFSET, TFT_WIDTH, bodyH, TFT_BLACK);
       }
     }
     tft.setTextSize(1);
@@ -10270,12 +10193,12 @@ private:
     if (!scanning) return;
     tft.fillRect(0, Y_OFFSET, tft.width(), HEADER_HEIGHT, DARK_GRAY);
     tft.setTextColor(WHITE, DARK_GRAY);
-    tft.setCursor(5, Y_OFFSET + 6);
     String status = isBLEScanActive ? "BLE Scanning" : "BT Scanning";
-    tft.print(status + " | Dev: " + String(deviceCount) + " Sus: " + String(suspiciousCount));
+    drawPanelText(status + " | Dev: " + String(deviceCount) + " Sus: " + String(suspiciousCount),
+                  8, Y_OFFSET, TFT_WIDTH - 30, HEADER_HEIGHT - 1);
     uint16_t dotColor = isBLEScanActive ? BLUE : GREEN;
-    tft.fillCircle(tft.width() - 10, 46, STATUS_DOT_SIZE / 2, dotColor);
-    tft.drawFastHLine(0, 56, 240, UI_LINE);
+    tft.fillCircle(tft.width() - 10, Y_OFFSET + HEADER_HEIGHT / 2, STATUS_DOT_SIZE / 2, dotColor);
+    tft.drawFastHLine(0, snifferContentTop() - 1, TFT_WIDTH, UI_LINE);
   }
 
   void updateDisplay() {
@@ -10302,8 +10225,7 @@ private:
         textColor = flashState ? displayLines[i].originalColor : TFT_BLACK;
       }
       tft.setTextColor(textColor, TFT_BLACK);
-      tft.setCursor(5, y + 2);
-      tft.print(displayLines[i].text);
+      drawPanelText(displayLines[i].text, 8, y, TFT_WIDTH - 16, LINE_HEIGHT - 2);
       if (displayLines[i].originalColor == ORANGE && !displayLines[i].isAlert) {
         tft.drawRect(3, y, tft.width() - 6, LINE_HEIGHT - 2, ORANGE);
       }
@@ -10524,8 +10446,8 @@ void runUI() {
   static int iconY = STATUS_BAR_Y_OFFSET;
 
   if (!uiDrawn) {
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
-    tft.drawFastHLine(0, 40, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
+    tft.drawFastHLine(0, 40, TFT_WIDTH, UI_LINE);
     tft.fillRect(0, STATUS_BAR_Y_OFFSET, SCREEN_WIDTH, STATUS_BAR_HEIGHT, DARK_GRAY);
 
     for (int i = 0; i < ICON_NUM; i++) {
@@ -10648,7 +10570,7 @@ public:
     }
 
     unsigned long now = millis();
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
     runUI();
     if (feature_exit_requested || featureExitButtonPressed()) {
@@ -10801,9 +10723,9 @@ void blesnifferSetup() {
   }
   redrawTouchButtonBar();
   {
-    const int bodyH = bleContentBottom() - 37;
+    const int bodyH = bleContentBottom() - Y_OFFSET;
     if (bodyH > 0) {
-      tft.fillRect(0, 37, 240, bodyH, TFT_BLACK);
+      tft.fillRect(0, Y_OFFSET, TFT_WIDTH, bodyH, TFT_BLACK);
     }
   }
   sniffer.setup();

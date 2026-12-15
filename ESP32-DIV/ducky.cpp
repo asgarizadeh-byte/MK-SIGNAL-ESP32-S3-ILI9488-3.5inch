@@ -108,7 +108,7 @@ static int animationState = 0;
 static int activeIcon = -1;
 
 static const int ICON_NUM = 2;
-static int iconX[ICON_NUM] = {210, 10};
+static int iconX[ICON_NUM] = {TFT_WIDTH - 34, 10};
 static int iconY = 20;
 
 static const unsigned char* icons[ICON_NUM] = {
@@ -301,15 +301,15 @@ static void drawSettingsPage();
 
 static void drawIconHeader() {
     if (!uiDrawn) {
-        tft.drawFastHLine(0, 19, 240, UI_LINE);
-        tft.fillRect(0, 20, 240, 20, DARK_GRAY);
+        tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
+        tft.fillRect(0, 20, TFT_WIDTH, 20, DARK_GRAY);
 
         for (int i = 0; i < ICON_NUM; i++) {
             if (icons[i] != NULL) {
                 drawToolbarIcon(iconX[i], iconY, icons[i], TFT_WHITE);
             }
         }
-        tft.drawFastHLine(0, 40, 240, UI_LINE);
+        tft.drawFastHLine(0, 40, TFT_WIDTH, UI_LINE);
         uiDrawn = true;
     }
 }

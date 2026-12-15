@@ -56,7 +56,7 @@ namespace Deauther {
 #endif
 #define DARK_GRAY UI_FG
 
-static constexpr int kWifiScreenH = 320;
+static constexpr int kWifiScreenH = TFT_HEIGHT;
 static constexpr int kWifiBodyTop = 37;
 
 static int wifiContentBottom() {
@@ -73,8 +73,9 @@ static int wifiMaxLinesInZone(int contentTop, int lineHeight) {
 
 static void wifiClearBody(uint16_t color = TFT_BLACK) {
   const int bottom = wifiContentBottom();
-  if (bottom > kWifiBodyTop) {
-    tft.fillRect(0, kWifiBodyTop, tft.width(), bottom - kWifiBodyTop, color);
+  constexpr int bodyStart = 41;  // Preserve the toolbar divider at y=40.
+  if (bottom > bodyStart) {
+    tft.fillRect(0, bodyStart, tft.width(), bottom - bodyStart, color);
   }
 }
 
@@ -418,6 +419,10 @@ unsigned int ch = 1;
 int rssiSum;
 
 unsigned int epoch = 0;
+static constexpr int kSpectrumTop = 61;
+static constexpr int kSpectrumHeight = 50;
+static constexpr int kPlotDivider = kSpectrumTop + kSpectrumHeight + 3;
+static constexpr int kWaterfallTop = kPlotDivider + 3;
 unsigned int color_cursor = 2016;
 
 void do_sampling_FFT() {
@@ -447,9 +452,9 @@ void do_sampling_FFT() {
   FFT.Compute(vReal, vImag, samples, FFT_FORWARD);
   FFT.ComplexToMagnitude(vReal, vImag, samples);
 
-  // Original layout: mirrored waterfall centered at x=120 (full ~240px width with 256-pt FFT).
-  unsigned int left_x = 120;
-  unsigned int graph_y_offset = 91;
+  // Both plots share the horizontal centre, with a separate divider row.
+  const int left_x = tft.width() / 2;
+  const int graph_y_offset = kWaterfallTop;
   int max_k = 0;
 
   for (int j = 0; j < samples >> 1; j++) {
@@ -473,19 +478,19 @@ void do_sampling_FFT() {
     if (k > 127) k = 127;
 
     unsigned int color = palette_red[k] << 11 | palette_green[k] << 5 | palette_blue[k];
-    unsigned int mirrored_x = left_x - j;
+    unsigned int mirrored_x = left_x - 1 - j;
     const int plotY = epoch + graph_y_offset;
     if (plotY < wifiContentBottom()) {
       tft.drawPixel(mirrored_x, plotY, color);
     }
   }
 
-  unsigned int area_graph_x_offset = 120;
-  unsigned int area_graph_height = 50;
-  unsigned int area_graph_y_offset = 38;
+  const int area_graph_x_offset = left_x;
+  unsigned int area_graph_height = kSpectrumHeight;
+  const int area_graph_y_offset = kSpectrumTop;
 
   static int last_y[samples >> 1] = {0};
-  tft.fillRect(area_graph_x_offset, area_graph_y_offset, (samples >> 1), area_graph_height, TFT_BLACK);
+  tft.fillRect(area_graph_x_offset, area_graph_y_offset, (samples >> 1), area_graph_height + 1, TFT_BLACK);
 
   for (int j = 0; j < samples >> 1; j++) {
     int k = vReal[j] / attenuation;
@@ -510,7 +515,7 @@ void do_sampling_FFT() {
     area_graph_x_offset_flipped = 0;
   }
 
-  tft.fillRect((unsigned)area_graph_x_offset_flipped, area_graph_y_offset, area_graph_width, area_graph_height, TFT_BLACK);
+  tft.fillRect((unsigned)area_graph_x_offset_flipped, area_graph_y_offset, area_graph_width, area_graph_height + 1, TFT_BLACK);
 
   for (int j = 0; j < samples >> 1; j++) {
     int k = vReal[j] / attenuation;
@@ -536,15 +541,15 @@ void do_sampling_FFT() {
 
   tft.setTextColor(TFT_WHITE);
   tft.setTextSize(1);
-  tft.setTextFont(1);
+  tft.setTextFont(2);
 
-  tft.fillRect(30, 20, 130, 16, kPtmToolbarBg);
+  tft.fillRect(32, 21, TFT_WIDTH - 114, 18, kPtmToolbarBg);
 
-  tft.setCursor(35, 24);
+  tft.setCursor(35, 22);
   tft.print("Ch:");
   tft.print(ch);
 
-  tft.setCursor(80, 24);
+  tft.setCursor(98, 22);
   tft.print("Packet:");
   tft.print(tmpPacketCounter);
 
@@ -673,14 +678,15 @@ void draw() {
 static bool uiDrawn = false;
 
 void runUI() {
-#define SCREEN_WIDTH  240
-#define SCREEN_HEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREEN_HEIGHT 480
+#undef STATUS_BAR_Y_OFFSET
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
 #define ICON_NUM 3
 
-  static int iconX[ICON_NUM] = {170, 210, 10};
+  static int iconX[ICON_NUM] = {TFT_WIDTH - 74, TFT_WIDTH - 34, 10};
   static int iconY = STATUS_BAR_Y_OFFSET;
 
   static const unsigned char* icons[ICON_NUM] = {
@@ -771,19 +777,19 @@ static void ptmDrawWaitCard() {
   tft.fillRoundRect(cardX, cardY, cardW, cardH, kRadius, UI_FG);
   tft.drawRoundRect(cardX, cardY, cardW, cardH, kRadius, UI_LINE);
 
-  constexpr int kTitleH = 26;
+  constexpr int kTitleH = 34;
   tft.drawFastHLine(cardX + 8, cardY + kTitleH, cardW - 16, UI_LINE);
 
   tft.setTextDatum(MC_DATUM);
   tft.setTextFont(2);
   tft.setTextColor(FEATURE_TEXT, UI_FG);
-  tft.drawString("Please Wait", cardX + cardW / 2, cardY + 14);
+  drawPanelText("Please Wait", cardX + 6, cardY + 1, cardW - 12, 32, true, 4);
 
-  tft.setTextFont(1);
+  tft.setTextFont(2);
   tft.setTextColor(UI_TEXT, UI_FG);
-  tft.drawString("802.11 monitor - standby", cardX + cardW / 2, cardY + 44);
+  tft.drawString("802.11 monitor - standby", cardX + cardW / 2, cardY + 50);
   tft.setTextColor(UI_WARN, UI_FG);
-  tft.drawString("Initializing [do not exit]", cardX + cardW / 2, cardY + 62);
+  tft.drawString("Initializing [do not exit]", cardX + cardW / 2, cardY + 74);
   tft.setTextDatum(TL_DATUM);
   tft.setTextFont(1);
   tft.setTextSize(1);
@@ -928,8 +934,8 @@ void ptmLoop() {
   esp_wifi_set_promiscuous_rx_cb(&wifi_promiscuous);
   esp_wifi_set_promiscuous(true);
 
-  tft.drawFastHLine(0, 90, 240, UI_LINE);
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, kPlotDivider, TFT_WIDTH, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
   do_sampling_FFT();
   {
@@ -945,7 +951,7 @@ void ptmLoop() {
   delay(10);
   epoch++;
 
-  if (epoch >= tft.width())
+  if (epoch >= (unsigned)max(1, wifiContentBottom() - kWaterfallTop))
     epoch = 0;
 
   static uint32_t lastButtonTime = 0;
@@ -1312,16 +1318,16 @@ void beaconSpam() {
 static bool uiDrawn = false;
 
 void runUI() {
-#define SCREEN_WIDTH  240
-#define SCREENHEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREENHEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
 #define ICON_NUM 3
 
   // Keep the 20 px visual glyphs and their enlarged touch targets inside the
-  // 240 px toolbar. The previous x=220 right icon touched the display edge.
-  static int iconX[ICON_NUM] = {8, 178, 210};
+  // Anchor actions to the right edge of the panel.
+  static int iconX[ICON_NUM] = {10, TFT_WIDTH - 74, TFT_WIDTH - 34};
   static int iconY = STATUS_BAR_Y_OFFSET;
 
   static const unsigned char* icons[ICON_NUM] = {
@@ -1578,22 +1584,23 @@ void beaconSpamShutdown() {
 
 namespace DeauthDetect {
 
-#define LINE_HEIGHT 12
+static constexpr int kDetectorRowHeight = 22;
 static constexpr int DEAUTH_TERM_CAPACITY = 24;
 
 static int deauthVisibleLines() {
-  return min(DEAUTH_TERM_CAPACITY, wifiMaxLinesInZone(45, LINE_HEIGHT));
+  return min(DEAUTH_TERM_CAPACITY, wifiMaxLinesInZone(45, kDetectorRowHeight));
 }
 
 #define MAX_NETWORKS ESP32DIV_MAX_WIFI_NETWORKS
 #define MAX_CHANNELS 14
 #define MAX_SSID_LENGTH 8
 
-#define SCREEN_WIDTH  240
-#define SCREENHEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREENHEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
+#undef ICON_NUM
 #define ICON_NUM 2
 
 bool stopScan = false;
@@ -1617,7 +1624,7 @@ static bool s_scanBannerShown = false;
 static unsigned long s_listenUntilMs = 0;
 static int s_knownNetworkCount = 0;
 
-static int iconX[ICON_NUM] = {210, 10};
+static int iconX[ICON_NUM] = {TFT_WIDTH - 34, 10};
 static int iconY = STATUS_BAR_Y_OFFSET;
 static const unsigned char* icons[ICON_NUM] = {
   bitmap_icon_power,
@@ -1655,15 +1662,14 @@ void displayPrint(String text, uint16_t color, bool extraSpace = false) {
 
   const int bodyBottom = wifiContentBottom();
   for (int i = 0; i < lineIndex; i++) {
-    int yPos = i * LINE_HEIGHT + 45;
-    if (yPos + LINE_HEIGHT > bodyBottom) {
+    int yPos = i * kDetectorRowHeight + 45;
+    if (yPos + kDetectorRowHeight > bodyBottom) {
       break;
     }
     tft.drawFastHLine(0, 19, tft.width(), UI_LINE);
-    tft.fillRect(5, yPos, tft.width() - 10, LINE_HEIGHT, TFT_BLACK);
+    tft.fillRect(5, yPos, tft.width() - 10, kDetectorRowHeight, TFT_BLACK);
     tft.setTextColor(colorBuffer[i], TFT_BLACK);
-    tft.setCursor(5, yPos);
-    tft.print(terminalBuffer[i]);
+    drawPanelText(terminalBuffer[i], 6, yPos, tft.width() - 12, kDetectorRowHeight);
   }
 }
 
@@ -1886,11 +1892,10 @@ void runUI() {
 
     if (!uiDrawn) {
         tft.setTextFont(1);
-        tft.fillRect(0, 20, 140, 16, DARK_GRAY);
+        tft.fillRect(0, 20, 140, STATUS_BAR_HEIGHT, DARK_GRAY);
         tft.setTextColor(UI_TEXT, DARK_GRAY);
         tft.setTextSize(1);
-        tft.setCursor(35, 24);
-        tft.print("Scanning WiFi");
+        drawPanelText("Scanning WiFi", 32, 20, 106, STATUS_BAR_HEIGHT, true);
 
         tft.drawFastHLine(0, 19, tft.width(), UI_LINE);
         tft.fillRect(140, STATUS_BAR_Y_OFFSET, SCREEN_WIDTH - 140, STATUS_BAR_HEIGHT, DARK_GRAY);
@@ -2069,11 +2074,11 @@ void deauthdetectShutdown() {
 
 namespace WifiScan {
 
-#define TFT_WIDTH 240
-#define TFT_HEIGHT 320
 
-#define SCREEN_WIDTH  240
-#define SCREENHEIGHT 320
+
+
+#define SCREEN_WIDTH  320
+#define SCREENHEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
@@ -2304,12 +2309,13 @@ const unsigned long scanTimeout = 2000;
 unsigned long lastButtonPress = 0;
 const unsigned long debounceTime = 200;
 
+#undef MAX_SSID_LENGTH
 #define MAX_SSID_LENGTH 10
 
 // Deauther-like list geometry (bigger rows + paging + bottom tab bar).
 static constexpr int LIST_HEADER_Y = 50;
-static constexpr int LIST_FIRST_ROW_Y = LIST_HEADER_Y + 20;
-static constexpr int LIST_ROW_H = 22;
+static constexpr int LIST_FIRST_ROW_Y = LIST_HEADER_Y + 36;
+static constexpr int LIST_ROW_H = 26;
 
 static int wifiNetworksPerPage() {
   return max(1, (wifiListBottomY() - LIST_FIRST_ROW_Y) / LIST_ROW_H);
@@ -2335,7 +2341,7 @@ static int current_page = 0;
 
 static bool uiDrawn = false;
 
-static int iconX[ICON_NUM] = {220, 10};
+static int iconX[ICON_NUM] = {TFT_WIDTH - 34, 10};
 static const unsigned char* icons[ICON_NUM] = {
   bitmap_icon_undo,
   bitmap_icon_go_back
@@ -2376,18 +2382,18 @@ static void drawNetworkRow(int i, int y, bool isSel) {
   const int ch = WiFi.channel(i);
   const int auth = WiFi.encryptionType(i);
   const char* enc = (auth == WIFI_AUTH_OPEN) ? "OPEN" : "WPA2";
-  snprintf(buf, sizeof(buf), "%02d: %-15s %3d dBm Ch%2d %s", i + 1, ssid, rssi, ch, enc);
+  snprintf(buf, sizeof(buf), "%02d: %s  %d dBm Ch%d %s", i + 1, ssid, rssi, ch, enc);
 
   // Clear only this row (avoid overlapping next row).
   tft.fillRect(0, y, SCREEN_WIDTH, LIST_ROW_H, TFT_BLACK);
 
-  tft.setCursor(2, y);
+  tft.setCursor(2, y + 5);
   tft.setTextColor(isSel ? ORANGE : FEATURE_BG);
-  tft.print(isSel ? ">" : " ");
+  drawPanelText(isSel ? ">" : " ", 1, y, 10, LIST_ROW_H - 1);
 
   tft.setCursor(10, y);
   tft.setTextColor(isSel ? ORANGE : (auth == WIFI_AUTH_OPEN ? ORANGE : WHITE));
-  tft.println(buf);
+  drawPanelText(buf, 12, y, SCREEN_WIDTH - 16, LIST_ROW_H - 1);
 }
 
 void displayWiFiList(bool fullRedraw = false) {
@@ -2395,17 +2401,15 @@ void displayWiFiList(bool fullRedraw = false) {
   int networkCount = WiFi.scanComplete();
 
   if (fullRedraw) {
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
     wifiScanClearBody();
     tft.setTextSize(1);
   }
 
   if (networkCount <= 0) {
     tft.setTextColor(GREEN);
-    tft.setCursor(10, LIST_HEADER_Y);
-    tft.println("No networks found.");
-    tft.setCursor(10, LIST_HEADER_Y + 12);
-    tft.println("Press Rescan.");
+    drawPanelText("No networks found.", 10, 50, TFT_WIDTH - 20, 32, true, 4);
+    drawPanelText("Press Rescan.", 10, 88, TFT_WIDTH - 20, 24, true);
     drawTabBar("Rescan", false, "Prev", true, "Next", true);
     return;
   }
@@ -2424,12 +2428,11 @@ void displayWiFiList(bool fullRedraw = false) {
     // Full redraw list (keeps UI consistent with Deauther).
     wifiScanClearBody();
     tft.setTextColor(GREEN);
-    tft.setCursor(10, LIST_HEADER_Y);
-    tft.println("Networks:");
+    drawPanelText("Networks:", 10, LIST_HEADER_Y, TFT_WIDTH - 130, 32, false, 4);
 
     const String pageText = String(tr("Page")) + " " + String(current_page + 1) + "/" + String(totalPages);
     tft.setTextColor(GREEN);
-    tft.drawRightString(pageText, 232, LIST_HEADER_Y, 1);
+    drawPanelText(pageText, TFT_WIDTH - 116, LIST_HEADER_Y, 112, 32, true);
 
     int y = LIST_FIRST_ROW_Y;
     const int end_index = min(listStartIndex + wifiNetworksPerPage(), networkCount);
@@ -2471,11 +2474,9 @@ void displayScanning() {
 
   tft.setTextSize(1);
   tft.setTextColor(GREEN);
-  tft.setCursor(10, 50);
-  tft.println("Scanning.");
+  drawPanelText("Scanning.", 10, 50, TFT_WIDTH - 20, 32, true, 4);
   loading(100, ORANGE, 0, 0, 3, true);
-  tft.setCursor(10, 65);
-  tft.println("Wait a moment.");
+  drawPanelText("Wait a moment.", 10, 88, TFT_WIDTH - 20, 24, true);
   isScanning = false;
 }
 
@@ -2565,33 +2566,20 @@ void displayWiFiDetails() {
   tft.setTextColor(WHITE, TFT_BLACK);
   tft.setTextSize(1);
 
-  tft.setCursor(10, y);
-  tft.print("SSID: "); tft.print(isHidden ? "(Hidden)" : ssid);
-  y += 20;
+  const int step = featureHasTouchNavBar() ? 48 : 34;
+  auto drawDetail = [&](const String& text) {
+    drawPanelText(text, 12, y, TFT_WIDTH - 24, step - 4, false, 4);
+    y += step;
+  };
+  drawDetail(String(tr("SSID: ")) + (isHidden ? "(Hidden)" : ssid));
+  drawDetail(String(tr("BSSID: ")) + bssid);
+  drawDetail(String(tr("RSSI: ")) + String(rssi) + " dBm");
+  drawDetail(String(tr("Signal: ")) + String(signalQuality, 2) + "%");
+  drawDetail(String(tr("Channel: ")) + String(channel));
+  drawDetail(String(tr("Encryption: ")) + encryptionType);
+  drawDetail(String(tr("Est. Distance: ")) + String(estimatedDistance, 1) + "m");
 
-  tft.setCursor(10, y);
-  tft.print("BSSID: "); tft.print(bssid);
-  y += 20;
-
-  tft.setCursor(10, y);
-  tft.print("RSSI: "); tft.print(rssi); tft.print(" dBm");
-  y += 20;
-
-  tft.setCursor(10, y);
-  tft.print("Signal: "); tft.print(signalQuality); tft.print("%");
-  y += 20;
-
-  tft.setCursor(10, y);
-  tft.print("Channel: "); tft.print(channel);
-  y += 20;
-
-  tft.setCursor(10, y);
-  tft.print("Encryption: "); tft.print(encryptionType);
-  y += 20;
-
-  tft.setCursor(10, y);
-  tft.print("Est. Distance: "); tft.print(estimatedDistance, 1); tft.print("m");
-
+  tft.setTextFont(1);
   drawTabBar("Rescan", false, "", true, "Back", false);
 }
 
@@ -2649,7 +2637,7 @@ void runUI() {
     static int iconY = STATUS_BAR_Y_OFFSET;
 
     if (!uiDrawn) {
-        tft.drawFastHLine(0, 19, 240, UI_LINE);
+        tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
         tft.fillRect(0, STATUS_BAR_Y_OFFSET, SCREEN_WIDTH, STATUS_BAR_HEIGHT, DARK_GRAY);
 
         for (int i = 0; i < ICON_NUM; i++) {
@@ -2821,7 +2809,7 @@ void wifiscanLoop() {
     return;
   }
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   static bool lastDetailView = false;
   static bool lastScanning = true;
 
@@ -5009,14 +4997,15 @@ void handleCredList(int x, int y) {
 static bool uiDrawn = false;
 
 void runUI() {
-#define SCREEN_WIDTH  240
-#define SCREENHEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREENHEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
+#undef ICON_NUM
 #define ICON_NUM 6
 
-  static int iconX[ICON_NUM] = {90, 130, 170, 210, 50, 10};
+  static int iconX[ICON_NUM] = {TFT_WIDTH - 154, TFT_WIDTH - 114, TFT_WIDTH - 74, TFT_WIDTH - 34, TFT_WIDTH - 194, 10};
   static int iconY = STATUS_BAR_Y_OFFSET;
 
   static const unsigned char* icons[ICON_NUM] = {
@@ -5377,8 +5366,8 @@ void cportalLoop() {
 
 namespace Deauther {
 
-#define SCREEN_WIDTH  240
-#define SCREEN_HEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREEN_HEIGHT 480
 
 static unsigned long deautherLastButtonPress = 0;
 static const unsigned long deautherDebounceTime = 200;
@@ -5451,7 +5440,7 @@ static void deautherDrawApRow(int i, int y, bool isSel) {
   tft.print(isSel ? ">" : " ");
   tft.setCursor(10, y);
   tft.setTextColor(isSel ? ORANGE : (ap_list[i].authmode == WIFI_AUTH_OPEN ? ORANGE : WHITE));
-  tft.println(buf);
+  drawPanelText(buf, 12, y, SCREEN_WIDTH - 16, LIST_ROW_H - 1);
 }
 
 static void deautherOpenTarget(int index) {
@@ -5571,26 +5560,22 @@ void drawTabBar(const char* leftButton, bool leftDisabled, const char* prevButto
 }
 
 void drawScanScreen() {
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
     wifiClearBody(TFT_BLACK);
     tft.setTextSize(1);
 
     if (scanning) {
-        tft.setCursor(10, 50);
         tft.setTextColor(GREEN);
-        tft.println("Scanning.");
+        drawPanelText("Scanning.", 10, 50, TFT_WIDTH - 20, 32, true, 4);
         loading(100, ORANGE, 0, 0, 3, true);
-        tft.setCursor(10, 65);
-        tft.println("Wait a moment.");
+        drawPanelText("Wait a moment.", 10, 88, TFT_WIDTH - 20, 24, true);
         return;
     }
 
     if (network_count == 0) {
         tft.setTextColor(GREEN);
-        tft.setCursor(10, 50);
-        tft.println("No networks found.");
-        tft.setCursor(10, 65);
-        tft.println("Press Rescan.");
+        drawPanelText("No networks found.", 10, 50, TFT_WIDTH - 20, 32, true, 4);
+        drawPanelText("Press Rescan.", 10, 88, TFT_WIDTH - 20, 24, true);
     } else {
         const int perPage = deautherNetworksPerPage();
         if (currentIndex < 0) {
@@ -5602,13 +5587,12 @@ void drawScanScreen() {
         current_page = currentIndex / max(1, perPage);
 
         tft.setTextColor(GREEN);
-        tft.setCursor(10, LIST_HEADER_Y);
-        tft.println("Networks:");
+        drawPanelText("Networks:", 10, LIST_HEADER_Y, TFT_WIDTH - 130, 18);
 
         const int pageCount = max(1, (network_count + perPage - 1) / perPage);
         const String pageText = String(tr("Page")) + " " + String(current_page + 1) + "/" + String(pageCount);
         tft.setTextColor(GREEN);
-        tft.drawRightString(pageText, 232, LIST_HEADER_Y, 1);
+        drawPanelText(pageText, TFT_WIDTH - 116, LIST_HEADER_Y, 112, 18, true);
 
         int y = LIST_FIRST_ROW_Y;
         const int start_index = current_page * perPage;
@@ -5686,7 +5670,7 @@ void resetWifi() {
 }
 
 void drawAttackScreen() {
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
     wifiClearBody(TFT_BLACK);
     tft.setTextSize(1);
 
@@ -5875,14 +5859,15 @@ void handleTouch() {
 static bool uiDrawn = false;
 
 void runUI() {
-#define SCREEN_WIDTH  240
-#define SCREENHEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREENHEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
+#undef ICON_NUM
 #define ICON_NUM 2
 
-  static int iconX[ICON_NUM] = {220, 10};
+  static int iconX[ICON_NUM] = {TFT_WIDTH - 34, 10};
   static int iconY = STATUS_BAR_Y_OFFSET;
 
   static const unsigned char* icons[ICON_NUM] = {
@@ -5984,7 +5969,7 @@ void deautherSetup() {
     redrawTouchButtonBar();
     runUI();
 
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
     tft.setTextColor(GREEN, BLACK);
     tft.setTextSize(1);
@@ -6014,14 +5999,14 @@ void deautherLoop() {
         return;
     }
 
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
     deautherHandleNavButtons();
     handleTouch();
     updateStatusBar();
     runUI();
 
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
     uint32_t current_time = millis();
     if (attack_running && selected_ap_index != -1) {
@@ -6077,8 +6062,8 @@ void deautherShutdown() {
 
 namespace ProbeRequestFlood {
 
-#define SCREEN_WIDTH  240
-#define SCREEN_HEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREEN_HEIGHT 480
 
 // Larger row height = easier touch selection.
 static constexpr int LIST_HEADER_Y = 50;
@@ -6143,7 +6128,7 @@ static void probeDrawApRow(int i, int y, bool isSel) {
   tft.print(isSel ? ">" : " ");
   tft.setCursor(10, y);
   tft.setTextColor(isSel ? ORANGE : (ap_list[i].authmode == WIFI_AUTH_OPEN ? ORANGE : WHITE));
-  tft.println(buf);
+  drawPanelText(buf, 12, y, SCREEN_WIDTH - 16, LIST_ROW_H - 1);
 }
 
 static void probeOpenTarget(int index) {
@@ -6284,26 +6269,22 @@ void drawTabBar(const char* leftButton, bool leftDisabled, const char* prevButto
 }
 
 void drawScanScreen() {
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
     wifiClearBody(TFT_BLACK);
     tft.setTextSize(1);
 
     if (scanning) {
-        tft.setCursor(10, 50);
         tft.setTextColor(GREEN);
-        tft.println("Scanning.");
+        drawPanelText("Scanning.", 10, 50, TFT_WIDTH - 20, 32, true, 4);
         loading(100, ORANGE, 0, 0, 3, true);
-        tft.setCursor(10, 65);
-        tft.println("Wait a moment.");
+        drawPanelText("Wait a moment.", 10, 88, TFT_WIDTH - 20, 24, true);
         return;
     }
 
     if (network_count == 0) {
         tft.setTextColor(GREEN);
-        tft.setCursor(10, 50);
-        tft.println("No networks found.");
-        tft.setCursor(10, 65);
-        tft.println("Press Rescan.");
+        drawPanelText("No networks found.", 10, 50, TFT_WIDTH - 20, 32, true, 4);
+        drawPanelText("Press Rescan.", 10, 88, TFT_WIDTH - 20, 24, true);
     } else {
         const int perPage = probeNetworksPerPage();
         if (currentIndex < 0) {
@@ -6315,13 +6296,12 @@ void drawScanScreen() {
         current_page = currentIndex / max(1, perPage);
 
         tft.setTextColor(GREEN);
-        tft.setCursor(10, LIST_HEADER_Y);
-        tft.println("Networks:");
+        drawPanelText("Networks:", 10, LIST_HEADER_Y, TFT_WIDTH - 130, 18);
 
         const int pageCount = max(1, (network_count + perPage - 1) / perPage);
         const String pageText = String(tr("Page")) + " " + String(current_page + 1) + "/" + String(pageCount);
         tft.setTextColor(GREEN);
-        tft.drawRightString(pageText, 232, LIST_HEADER_Y, 1);
+        drawPanelText(pageText, TFT_WIDTH - 116, LIST_HEADER_Y, 112, 18, true);
 
         int y = LIST_FIRST_ROW_Y;
         const int start_index = current_page * perPage;
@@ -6397,7 +6377,7 @@ void resetWifi() {
 }
 
 void drawAttackScreen() {
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
     wifiClearBody(TFT_BLACK);
     tft.setTextSize(1);
 
@@ -6582,14 +6562,14 @@ void handleTouch() {
 }
 
 void runUI() {
-#define SCREEN_WIDTH  240
-#define SCREENHEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREENHEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
 #define ICON_NUM 2
 
-  static int iconX[ICON_NUM] = {220, 10};
+  static int iconX[ICON_NUM] = {TFT_WIDTH - 34, 10};
   static int iconY = STATUS_BAR_Y_OFFSET;
 
   static const unsigned char* icons[ICON_NUM] = {
@@ -6691,7 +6671,7 @@ void probeRequestFloodSetup() {
     redrawTouchButtonBar();
     runUI();
 
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
     tft.setTextColor(GREEN, BLACK);
     tft.setTextSize(1);
@@ -6721,14 +6701,14 @@ void probeRequestFloodLoop() {
         return;
     }
 
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
     probeHandleNavButtons();
     handleTouch();
     updateStatusBar();
     runUI();
 
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
     uint32_t current_time = millis();
     if (attack_running && selected_ap_index != -1) {
@@ -6786,8 +6766,8 @@ void probeRequestFloodLoop() {
 
 namespace HiddenSsidReveal {
 
-#define SCREEN_WIDTH 240
-#define SCREEN_HEIGHT 320
+#define SCREEN_WIDTH 320
+#define SCREEN_HEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
@@ -7194,23 +7174,21 @@ static void drawApRow(int i, int y, bool isSel) {
   tft.print(isSel ? ">" : " ");
   tft.setCursor(10, y);
   tft.setTextColor(isSel ? ORANGE : (s_aps[i].has_name ? GREEN : WHITE));
-  tft.println(buf);
+  drawPanelText(buf, 12, y, SCREEN_WIDTH - 16, LIST_ROW_H - 1);
 }
 
 static void drawScanScreen(bool fullRedraw) {
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   tft.setTextSize(1);
 
   if (s_scanning) {
     wifiClearBody(TFT_BLACK);
     s_lastRenderedIndex = -1;
     s_lastRenderedPage = -1;
-    tft.setCursor(10, 50);
     tft.setTextColor(GREEN);
-    tft.println("Scanning.");
+    drawPanelText("Scanning.", 10, 50, TFT_WIDTH - 20, 32, true, 4);
     loading(100, ORANGE, 0, 0, 3, true);
-    tft.setCursor(10, 65);
-    tft.println("Finding hidden SSIDs.");
+    drawPanelText("Finding hidden SSIDs.", 10, 88, TFT_WIDTH - 20, 24, true);
     return;
   }
 
@@ -7219,10 +7197,8 @@ static void drawScanScreen(bool fullRedraw) {
     s_lastRenderedIndex = -1;
     s_lastRenderedPage = -1;
     tft.setTextColor(GREEN);
-    tft.setCursor(10, 50);
-    tft.println("No hidden SSIDs found.");
-    tft.setCursor(10, 65);
-    tft.println("Press Rescan.");
+    drawPanelText("No hidden SSIDs found.", 10, 50, TFT_WIDTH - 20, 32, true, 4);
+    drawPanelText("Press Rescan.", 10, 88, TFT_WIDTH - 20, 24, true);
     drawTabBar("Rescan", false, "Prev", true, "Next", true);
     return;
   }
@@ -7262,15 +7238,13 @@ static void drawScanScreen(bool fullRedraw) {
   s_revealUiDrawn = false;
 
   tft.setTextColor(GREEN);
-  tft.setCursor(10, LIST_HEADER_Y);
-  tft.println("Hidden SSIDs:");
+  drawPanelText("Hidden SSIDs:", 10, LIST_HEADER_Y, TFT_WIDTH - 130, 18);
 
   char page_buf[20];
   snprintf(page_buf, sizeof(page_buf), "Page %d/%d",
            s_currentPage + 1, max(1, (s_count + perPage - 1) / perPage));
-  tft.setCursor(180, LIST_HEADER_Y);
-  tft.setTextColor(GREEN);
-  tft.println(page_buf);
+    tft.setTextColor(GREEN);
+  drawPanelText(page_buf, TFT_WIDTH - 116, LIST_HEADER_Y, 112, 18, true);
 
   int y = LIST_FIRST_ROW_Y;
   const int start_index = s_currentPage * perPage;
@@ -7375,7 +7349,7 @@ static void drawRevealScreen(bool fullRedraw) {
     return;
   }
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   wifiClearBody(TFT_BLACK);
   tft.setTextSize(1);
   s_lastRenderedIndex = -1;
@@ -7715,7 +7689,7 @@ static void handleTouch() {
 }
 
 static void runUI() {
-  static int iconX[ICON_NUM] = {220, 10};
+  static int iconX[ICON_NUM] = {TFT_WIDTH - 34, 10};
   static int iconY = STATUS_BAR_Y_OFFSET;
   static const unsigned char* icons[ICON_NUM] = {
       bitmap_icon_undo,
@@ -7845,7 +7819,7 @@ void hiddenSsidSetup() {
   redrawTouchButtonBar();
   runUI();
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   tft.setTextColor(GREEN, BLACK);
   tft.setTextSize(1);
   tft.setCursor(10, 50);
@@ -7872,7 +7846,7 @@ void hiddenSsidLoop() {
     return;
   }
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
   handleNavButtons();
   handleTouch();
@@ -7901,7 +7875,7 @@ void hiddenSsidLoop() {
     return;
   }
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
   const bool onReveal = (s_selectedIndex >= 0 || s_listenAll);
   const uint32_t now = millis();
@@ -7927,15 +7901,15 @@ void hiddenSsidLoop() {
 
 namespace WpsScanner {
 
-#define SCREEN_WIDTH 240
+#define SCREEN_WIDTH 320
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
 #define ICON_NUM 2
 
 static constexpr int LIST_HEADER_Y = 50;
-static constexpr int LIST_FIRST_ROW_Y = LIST_HEADER_Y + 20;
-static constexpr int LIST_ROW_H = 22;
+static constexpr int LIST_FIRST_ROW_Y = LIST_HEADER_Y + 36;
+static constexpr int LIST_ROW_H = 26;
 static constexpr int MAX_WPS_APS = 48;
 static constexpr unsigned long BTN_DEBOUNCE_MS = 200;
 
@@ -8049,35 +8023,33 @@ static void drawApRow(int i, int y, bool isSel) {
     snprintf(name, sizeof(name), "(hidden)");
   }
 
-  snprintf(buf, sizeof(buf), "%02d: %-14s %3d Ch%2d %s",
+  snprintf(buf, sizeof(buf), "%02d: %s  %d Ch%d %s",
            i + 1, name, (int)s_aps[i].rssi, (int)s_aps[i].channel,
            authShort(s_aps[i].authmode));
 
   tft.fillRect(0, y, SCREEN_WIDTH, LIST_ROW_H, TFT_BLACK);
   tft.setCursor(2, y);
   tft.setTextColor(isSel ? ORANGE : FEATURE_BG);
-  tft.print(isSel ? ">" : " ");
+  drawPanelText(isSel ? ">" : " ", 1, y, 10, LIST_ROW_H - 1);
   tft.setCursor(10, y);
   tft.setTextColor(isSel ? ORANGE : WHITE);
-  tft.println(buf);
+  drawPanelText(buf, 12, y, SCREEN_WIDTH - 16, LIST_ROW_H - 1);
 }
 
 static void displayScanning() {
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   wifiClearBody(TFT_BLACK);
   s_lastRenderedIndex = -1;
   s_lastRenderedPage = -1;
   tft.setTextSize(1);
   tft.setTextColor(GREEN);
-  tft.setCursor(10, 50);
-  tft.println("Scanning.");
+  drawPanelText("Scanning.", 10, 50, TFT_WIDTH - 20, 32, true, 4);
   loading(100, ORANGE, 0, 0, 3, true);
-  tft.setCursor(10, 65);
-  tft.println("Looking for WPS APs.");
+  drawPanelText("Looking for WPS APs.", 10, 88, TFT_WIDTH - 20, 24, true);
 }
 
 static void drawScanScreen(bool fullRedraw) {
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   tft.setTextSize(1);
 
   if (s_scanning) {
@@ -8090,10 +8062,8 @@ static void drawScanScreen(bool fullRedraw) {
     s_lastRenderedIndex = -1;
     s_lastRenderedPage = -1;
     tft.setTextColor(GREEN);
-    tft.setCursor(10, 50);
-    tft.println("No WPS networks found.");
-    tft.setCursor(10, 65);
-    tft.println("Press Rescan.");
+    drawPanelText("No WPS networks found.", 10, 58, TFT_WIDTH - 20, 32, true, 4);
+    drawPanelText("Press Rescan.", 10, 96, TFT_WIDTH - 20, 24, true);
     drawTabBar("Rescan", false, "Prev", true, "Next", true);
     return;
   }
@@ -8131,15 +8101,13 @@ static void drawScanScreen(bool fullRedraw) {
   wifiClearBody(TFT_BLACK);
 
   tft.setTextColor(GREEN);
-  tft.setCursor(10, LIST_HEADER_Y);
-  tft.println("WPS Networks:");
+  drawPanelText("WPS Networks:", 10, LIST_HEADER_Y, TFT_WIDTH - 130, 32, false, 4);
 
   char page_buf[20];
   snprintf(page_buf, sizeof(page_buf), "Page %d/%d",
            s_currentPage + 1, max(1, (s_count + perPage - 1) / perPage));
-  tft.setCursor(180, LIST_HEADER_Y);
-  tft.setTextColor(GREEN);
-  tft.println(page_buf);
+    tft.setTextColor(GREEN);
+  drawPanelText(page_buf, TFT_WIDTH - 116, LIST_HEADER_Y, 112, 32, true);
 
   int y = LIST_FIRST_ROW_Y;
   const int start_index = s_currentPage * perPage;
@@ -8270,7 +8238,7 @@ static void handleTouch() {
 }
 
 static void runUI() {
-  static int iconX[ICON_NUM] = {220, 10};
+  static int iconX[ICON_NUM] = {TFT_WIDTH - 34, 10};
   static int iconY = STATUS_BAR_Y_OFFSET;
   static const unsigned char* icons[ICON_NUM] = {
       bitmap_icon_undo,
@@ -8368,7 +8336,7 @@ void wpsScannerSetup() {
   runUI();
   updateNavLabels();
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   runScan();
 }
 
@@ -8413,15 +8381,15 @@ void wpsScannerLoop() {
 
 namespace ArpScanner {
 
-#define SCREEN_WIDTH 240
+#define SCREEN_WIDTH 320
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
 #define ICON_NUM 2
 
 static constexpr int LIST_HEADER_Y = 50;
-static constexpr int LIST_FIRST_ROW_Y = LIST_HEADER_Y + 20;
-static constexpr int LIST_ROW_H = 22;
+static constexpr int LIST_FIRST_ROW_Y = LIST_HEADER_Y + 36;
+static constexpr int LIST_ROW_H = 26;
 static constexpr int MAX_APS = 40;
 static constexpr int MAX_HOSTS = 64;
 static constexpr unsigned long BTN_DEBOUNCE_MS = 200;
@@ -8572,18 +8540,16 @@ static struct netif* staNetif() {
 }
 
 static void displayBusy(const char* line1, const char* line2) {
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   wifiClearBody(TFT_BLACK);
   s_lastRenderedIndex = -1;
   s_lastRenderedPage = -1;
   tft.setTextSize(1);
   tft.setTextColor(GREEN, TFT_BLACK);
-  tft.setCursor(10, 50);
-  tft.println(line1);
+  drawPanelText(line1, 10, 50, TFT_WIDTH - 20, 32, true, 4);
   if (line2 && line2[0]) {
     tft.setTextColor(GREEN, TFT_BLACK);
-    tft.setCursor(10, 65);
-    tft.println(line2);
+    drawPanelText(line2, 10, 88, TFT_WIDTH - 20, 24, true);
   }
 }
 
@@ -8593,15 +8559,13 @@ static void displayBusyWithLoading(const char* line1, const char* line2) {
   // Restore the status lines after the centered loading bitmap.
   tft.setTextSize(1);
   tft.setTextColor(GREEN, TFT_BLACK);
-  tft.setCursor(10, 50);
-  tft.println(line1);
+  drawPanelText(line1, 10, 50, TFT_WIDTH - 20, 32, true, 4);
   if (line2 && line2[0]) {
-    tft.setCursor(10, 65);
-    tft.println(line2);
+    drawPanelText(line2, 10, 88, TFT_WIDTH - 20, 24, true);
   }
 }
 
-static constexpr int COL_LEFT_X = 10;
+static constexpr int COL_LEFT_X = 14;
 static constexpr int COL_RIGHT_MARGIN = 4;
 
 static void drawApRow(int i, int y, bool isSel) {
@@ -8626,19 +8590,17 @@ static void drawApRow(int i, int y, bool isSel) {
   tft.fillRect(0, y, SCREEN_WIDTH, LIST_ROW_H, TFT_BLACK);
   tft.setCursor(2, y);
   tft.setTextColor(isSel ? ORANGE : FEATURE_BG, TFT_BLACK);
-  tft.print(isSel ? ">" : " ");
+  drawPanelText(isSel ? ">" : " ", 1, y, 11, LIST_ROW_H - 1);
 
   const bool openNet = (s_aps[i].authmode == WIFI_AUTH_OPEN);
   const uint16_t fg = isSel ? ORANGE : (openNet ? ORANGE : WHITE);
-  const int rightW = tft.textWidth(right);
+  const int rightW = min((int)tft.textWidth(right, 2), 158);
   const int rightX = SCREEN_WIDTH - COL_RIGHT_MARGIN - rightW;
 
   tft.setTextColor(fg, TFT_BLACK);
-  tft.setCursor(COL_LEFT_X, y);
-  tft.print(left);
+  drawPanelText(left, COL_LEFT_X, y, rightX - COL_LEFT_X - 4, LIST_ROW_H - 1);
 
-  tft.setCursor(rightX, y);
-  tft.print(right);
+  drawPanelText(right, rightX, y, rightW, LIST_ROW_H - 1);
 }
 
 static void drawHostRow(int i, int y, bool isSel) {
@@ -8655,23 +8617,21 @@ static void drawHostRow(int i, int y, bool isSel) {
   tft.fillRect(0, y, SCREEN_WIDTH, LIST_ROW_H, TFT_BLACK);
   tft.setCursor(2, y);
   tft.setTextColor(isSel ? ORANGE : FEATURE_BG, TFT_BLACK);
-  tft.print(isSel ? ">" : " ");
+  drawPanelText(isSel ? ">" : " ", 1, y, 11, LIST_ROW_H - 1);
 
-  const int macW = tft.textWidth(mac);
+  const int macW = min((int)tft.textWidth(mac, 2), 158);
   const int macX = SCREEN_WIDTH - COL_RIGHT_MARGIN - macW;
 
   tft.setTextColor(isSel ? ORANGE : WHITE, TFT_BLACK);
-  tft.setCursor(COL_LEFT_X, y);
-  tft.print(left);
+  drawPanelText(left, COL_LEFT_X, y, macX - COL_LEFT_X - 4, LIST_ROW_H - 1);
 
   tft.setTextColor(isSel ? ORANGE : UI_DIM_TEXT, TFT_BLACK);
-  tft.setCursor(macX, y);
-  tft.print(mac);
+  drawPanelText(mac, macX, y, macW, LIST_ROW_H - 1);
 }
 
 static void drawListCommon(bool fullRedraw, int count, const char* header,
                            void (*drawRow)(int, int, bool)) {
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   tft.setTextSize(1);
 
   if (s_scanning) {
@@ -8683,14 +8643,9 @@ static void drawListCommon(bool fullRedraw, int count, const char* header,
     s_lastRenderedIndex = -1;
     s_lastRenderedPage = -1;
     tft.setTextColor(GREEN);
-    tft.setCursor(10, 50);
-    if (s_phase == Phase::ApList) {
-      tft.println("No networks found.");
-    } else {
-      tft.println("No hosts found.");
-    }
-    tft.setCursor(10, 65);
-    tft.println("Press Rescan.");
+    drawPanelText(s_phase == Phase::ApList ? "No networks found." : "No hosts found.",
+                  10, 50, TFT_WIDTH - 20, 32, true, 4);
+    drawPanelText("Press Rescan.", 10, 88, TFT_WIDTH - 20, 24, true);
     drawTabBar("Rescan", false, "Prev", true, "Next", true);
     return;
   }
@@ -8728,15 +8683,13 @@ static void drawListCommon(bool fullRedraw, int count, const char* header,
   wifiClearBody(TFT_BLACK);
 
   tft.setTextColor(GREEN);
-  tft.setCursor(10, LIST_HEADER_Y);
-  tft.println(header);
+  drawPanelText(header, 10, LIST_HEADER_Y, TFT_WIDTH - 130, 32, false, 4);
 
   char page_buf[20];
   snprintf(page_buf, sizeof(page_buf), "Page %d/%d",
            s_currentPage + 1, max(1, (count + perPage - 1) / perPage));
-  tft.setCursor(180, LIST_HEADER_Y);
-  tft.setTextColor(GREEN);
-  tft.println(page_buf);
+    tft.setTextColor(GREEN);
+  drawPanelText(page_buf, TFT_WIDTH - 116, LIST_HEADER_Y, 112, 32, true);
 
   int y = LIST_FIRST_ROW_Y;
   const int start_index = s_currentPage * perPage;
@@ -8924,8 +8877,8 @@ static void runArpSweep() {
     snprintf(prog, sizeof(prog), "Found %-3d hosts   ", s_hostCount);
     tft.setTextSize(1);
     tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-    tft.setCursor(10, 80);
-    tft.print(prog);
+    tft.fillRect(10, 118, TFT_WIDTH - 20, 24, TFT_BLACK);
+    drawPanelText(prog, 10, 118, TFT_WIDTH - 20, 24, true);
   };
   paintHostProgress();
 
@@ -9160,7 +9113,7 @@ static void handleTouch() {
 }
 
 static void runUI() {
-  static int iconX[ICON_NUM] = {220, 10};
+  static int iconX[ICON_NUM] = {TFT_WIDTH - 34, 10};
   static int iconY = STATUS_BAR_Y_OFFSET;
   static const unsigned char* icons[ICON_NUM] = {
       bitmap_icon_undo,
@@ -9265,7 +9218,7 @@ void arpScannerSetup() {
   runUI();
   updateNavLabels();
 
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   scanAccessPoints();
 }
 
@@ -9306,7 +9259,7 @@ void arpScannerLoop() {
 
 namespace KarmaAttack {
 
-#define SCREEN_WIDTH 240
+#define SCREEN_WIDTH 320
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
@@ -9316,7 +9269,7 @@ namespace KarmaAttack {
 static constexpr int TERM_CAPACITY = 24;
 static constexpr int CARDS_Y = 42;
 static constexpr int CARD_H = 34;
-static constexpr int CARD_W = 70;
+static constexpr int CARD_W = (TFT_WIDTH - 30) / 3;
 static constexpr int CARD_GAP = 7;
 static constexpr int CARD_MARGIN = 8;
 static constexpr int INFO_ROW_H = 16;
@@ -9452,7 +9405,7 @@ static void drawStatCardsChrome() {
     tft.fillRoundRect(x, CARDS_Y, CARD_W, CARD_H, 4, UI_FG);
     tft.drawRoundRect(x, CARDS_Y, CARD_W, CARD_H, 4, UI_LINE);
     tft.setTextColor(UI_DIM_TEXT, UI_FG);
-    tft.drawString(kLabels[i], x + CARD_W / 2, CARDS_Y + 8);
+    drawPanelText(kLabels[i], x + 3, CARDS_Y, CARD_W - 6, 16, true);
   }
   tft.setTextDatum(TL_DATUM);
 }
@@ -10172,7 +10125,7 @@ static void updateHeader(bool force) {
 }
 
 static void drawDashboard(bool full) {
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   if (full) {
     wifiClearBody(TFT_BLACK);
     invalidateHeaderCache();
@@ -10350,7 +10303,7 @@ static void handleNavButtons() {
 }
 
 static void runUI() {
-  static int iconX[ICON_NUM] = {220, 10};
+  static int iconX[ICON_NUM] = {TFT_WIDTH - 34, 10};
   static int iconY = STATUS_BAR_Y_OFFSET;
   static const unsigned char* icons[ICON_NUM] = {
       bitmap_icon_undo,
@@ -10525,8 +10478,8 @@ namespace FirmwareUpdate {
 
 const char* host = "esp32";
 
-#define SCREEN_WIDTH 240
-#define SCREEN_HEIGHT 320
+#define SCREEN_WIDTH 320
+#define SCREEN_HEIGHT 480
 
 #define BUTTON_WIDTH 230
 #define BUTTON_HEIGHT 20
@@ -10876,7 +10829,7 @@ static void fwRestoreNavChrome() {
 static void fwClearBody(uint16_t color = TFT_BLACK) {
   const int bottom = fwContentBottom();
   if (bottom > 37) {
-    tft.fillRect(0, 37, 240, bottom - 37, color);
+    tft.fillRect(0, 37, TFT_WIDTH, bottom - 37, color);
   }
   fwRestoreNavChrome();
 }
@@ -10962,11 +10915,12 @@ static void fwStoreFooter(const FeatureUI::Button* src, uint8_t count) {
 }
 
 void runUI() {
-#define SCREEN_WIDTH  240
-#define SCREENHEIGHT 320
+#define SCREEN_WIDTH  320
+#define SCREENHEIGHT 480
 #define STATUS_BAR_Y_OFFSET 20
 #define STATUS_BAR_HEIGHT 20
 #define ICON_SIZE 16
+#undef ICON_NUM
 #define ICON_NUM 1
 
   static int iconX[ICON_NUM] = {10};
@@ -11129,9 +11083,9 @@ static void drawNetworkTabBar(bool prevDisabled, bool nextDisabled) {
 }
 
 void drawMenu() {
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   const int bodyBottom = fwContentBottom();
-  tft.fillRect(0, 37, 240, bodyBottom - 37, TFT_BLACK);
+  tft.fillRect(0, 37, TFT_WIDTH, bodyBottom - 37, TFT_BLACK);
 
   tft.setTextSize(1);
 
@@ -11298,7 +11252,7 @@ void performSDUpdate() {
         drawMenu();
         return;
       }
-      tft.fillRect(0, 37, 240, fwContentBottom() - 37, TFT_BLACK);
+      tft.fillRect(0, 37, TFT_WIDTH, fwContentBottom() - 37, TFT_BLACK);
       tft.setCursor(10, 10 + yshift);
       tft.setTextColor(TFT_WHITE, TFT_BLACK);
       tft.println("Starting SD Update...");
@@ -11323,7 +11277,7 @@ void performSDUpdate() {
         drawMenu();
         return;
       }
-      tft.fillRect(0, 37, 240, fwContentBottom() - 37, TFT_BLACK);
+      tft.fillRect(0, 37, TFT_WIDTH, fwContentBottom() - 37, TFT_BLACK);
       tft.setCursor(10, 10 + yshift);
       tft.setTextColor(TFT_WHITE, TFT_BLACK);
       tft.println("Starting SD Update...");
@@ -11346,7 +11300,7 @@ void performSDUpdate() {
         drawMenu();
         return;
       }
-      tft.fillRect(0, 37, 240, fwContentBottom() - 37, TFT_BLACK);
+      tft.fillRect(0, 37, TFT_WIDTH, fwContentBottom() - 37, TFT_BLACK);
       tft.setCursor(10, 10 + yshift);
       tft.setTextColor(TFT_WHITE, TFT_BLACK);
       tft.println("Starting SD Update...");
@@ -11372,7 +11326,7 @@ void performSDUpdate() {
         drawMenu();
         return;
       }
-      tft.fillRect(0, 37, 240, fwContentBottom() - 37, TFT_BLACK);
+      tft.fillRect(0, 37, TFT_WIDTH, fwContentBottom() - 37, TFT_BLACK);
       tft.setCursor(10, 10 + yshift);
       tft.setTextColor(TFT_WHITE, TFT_BLACK);
       tft.println("Starting SD Update...");
@@ -11398,7 +11352,7 @@ void performSDUpdate() {
         drawMenu();
         return;
       }
-      tft.fillRect(0, 37, 240, fwContentBottom() - 37, TFT_BLACK);
+      tft.fillRect(0, 37, TFT_WIDTH, fwContentBottom() - 37, TFT_BLACK);
       tft.setCursor(10, 10 + yshift);
       tft.setTextColor(TFT_WHITE, TFT_BLACK);
       tft.println("Starting SD Update...");
@@ -11429,7 +11383,7 @@ void performSDUpdate() {
         drawMenu();
         return;
       }
-      tft.fillRect(0, 37, 240, fwContentBottom() - 37, TFT_BLACK);
+      tft.fillRect(0, 37, TFT_WIDTH, fwContentBottom() - 37, TFT_BLACK);
       tft.setCursor(10, 10 + yshift);
       tft.setTextColor(TFT_WHITE, TFT_BLACK);
       tft.println("Starting SD Update...");
@@ -11443,25 +11397,22 @@ void performSDUpdate() {
 
 bool selectWiFiNetwork() {
   uiDrawn = false;
-  tft.fillRect(0, 37, 240, 320, TFT_BLACK);
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
-  tft.setCursor(10, 50);
+  tft.fillRect(0, 37, TFT_WIDTH, TFT_HEIGHT - 37, TFT_BLACK);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   tft.setTextColor(GREEN);
   tft.setTextSize(1);
-  tft.println("Scanning.");
+  drawPanelText("Scanning.", 10, 50, TFT_WIDTH - 20, 32, true, 4);
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
   delay(100);
 
   int numNetworks = WiFi.scanNetworks();
   if (numNetworks <= 0) {
-    tft.fillRect(0, 37, 240, 320, TFT_BLACK);
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
+    tft.fillRect(0, 37, TFT_WIDTH, TFT_HEIGHT - 37, TFT_BLACK);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
     tft.setTextColor(GREEN);
-    tft.setCursor(10, 50);
-    tft.println("No networks found.");
-    tft.setCursor(10, 60);
-    tft.println("Touch to retry");
+    drawPanelText("No networks found.", 10, 50, TFT_WIDTH - 20, 32, true, 4);
+    drawPanelText("Touch to retry", 10, 88, TFT_WIDTH - 20, 24, true);
     drawTabBar("Back", false, "Rescan", false, "", true);
     fwEnsureToolbar();
     while (true) {
@@ -11594,15 +11545,14 @@ bool selectWiFiNetwork() {
 }
 
 void drawNetworkList(int startIndex, int numNetworks, NetworkInfo* networks, int selectedIndex) {
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
   const int bodyBottom = fwContentBottom();
-  tft.fillRect(0, 37, 240, bodyBottom - 37, TFT_BLACK);
+  tft.fillRect(0, 37, TFT_WIDTH, bodyBottom - 37, TFT_BLACK);
   tft.setTextSize(1);
 
   if (numNetworks == 0) {
     tft.setTextColor(GREEN);
-    tft.setCursor(10, 50);
-    tft.println("No networks found.");
+    drawPanelText("No networks found.", 10, 50, TFT_WIDTH - 20, 32, true, 4);
   } else {
     int y = 50;
     tft.setTextColor(GREEN);
@@ -11693,7 +11643,7 @@ void performWebOTAUpdate() {
   updateStatusBar();
   runUI();
   const int bodyBottom = fwContentBottom();
-  tft.fillRect(0, 37, 240, bodyBottom - 37, TFT_BLACK);
+  tft.fillRect(0, 37, TFT_WIDTH, bodyBottom - 37, TFT_BLACK);
   tft.setCursor(10, 10 + yshift);
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
   tft.setTextSize(1);
@@ -11803,7 +11753,7 @@ void performWebOTAUpdate() {
     bool success = !Update.hasError();
     server.send(200, "text/plain", success ? "OK" : "FAIL");
     if (success) {
-      tft.fillRect(0, 37, 240, 320, TFT_BLACK);
+      tft.fillRect(0, 37, TFT_WIDTH, TFT_HEIGHT - 37, TFT_BLACK);
       tft.setCursor(10, 10 + yshift);
       tft.setTextColor(TFT_GREEN, TFT_BLACK);
       tft.setTextSize(1);
@@ -11814,7 +11764,7 @@ void performWebOTAUpdate() {
       delay(2000);
       ESP.restart();
     } else {
-      tft.fillRect(0, 37, 240, 320, TFT_BLACK);
+      tft.fillRect(0, 37, TFT_WIDTH, TFT_HEIGHT - 37, TFT_BLACK);
       tft.setCursor(10, 10 + yshift);
       tft.setTextColor(UI_WARN, TFT_BLACK);
       tft.println("X Update Failed!");
@@ -11832,10 +11782,10 @@ void performWebOTAUpdate() {
       }
       performWebOTAUpdate();
     }
-  }, [&inUpdate, &totalUploaded]() {
+  }, [&inUpdate]() {
     HTTPUpload& upload = server.upload();
     if (upload.status == UPLOAD_FILE_START) {
-      tft.fillRect(0, 37, 240, 320, TFT_BLACK);
+      tft.fillRect(0, 37, TFT_WIDTH, TFT_HEIGHT - 37, TFT_BLACK);
       tft.setCursor(10, 10 + yshift);
       tft.setTextColor(TFT_WHITE, TFT_BLACK);
       tft.setTextSize(1);
@@ -11908,7 +11858,7 @@ void updateSetup() {
 
   fwResetNavCache();
   tft.fillScreen(TFT_BLACK);
-  tft.drawFastHLine(0, 19, 240, UI_LINE);
+  tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
   tft.setTextSize(0);
