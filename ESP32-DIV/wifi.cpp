@@ -928,7 +928,7 @@ void ptmLoop() {
   esp_wifi_set_promiscuous_rx_cb(&wifi_promiscuous);
   esp_wifi_set_promiscuous(true);
 
-  tft.drawFastHLine(0, kPlotDivider, TFT_WIDTH, UI_LINE);
+  tft.drawFastHLine(0, 114, TFT_WIDTH, UI_LINE);
   tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
 
   do_sampling_FFT();
@@ -9574,7 +9574,7 @@ static bool paintTextLineEx(int y, int x, int w, char* cache, size_t cacheSz, co
     clearW = 1;
   }
 
-  tft.fillRect(x, y, clearW, LINE_HEIGHT, TFT_BLACK);
+  tft.fillRect(x, y, clearW, 12, TFT_BLACK);
   tft.setTextColor(color, TFT_BLACK);
   tft.setCursor(x, y);
   tft.print(text);
@@ -10021,7 +10021,7 @@ static void paintTermLine(int index) {
   if (y + LINE_HEIGHT > wifiContentBottom()) {
     return;
   }
-  tft.fillRect(CARD_MARGIN, y, SCREEN_WIDTH - CARD_MARGIN * 2, LINE_HEIGHT, TFT_BLACK);
+  tft.fillRect(CARD_MARGIN, y, SCREEN_WIDTH - CARD_MARGIN * 2, 12, TFT_BLACK);
   tft.setTextColor(s_termColor[index], TFT_BLACK);
   tft.setCursor(CARD_MARGIN, y);
   tft.print(s_term[index]);

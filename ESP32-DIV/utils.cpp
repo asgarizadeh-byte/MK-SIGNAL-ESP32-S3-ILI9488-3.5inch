@@ -4633,6 +4633,10 @@ static void drawHeaderSelCounter() {
   tft.print(right);
 }
 
+static void drawSdName(const String& name, int x, int y, int w, int h, bool center) {
+  drawPanelText(ellipsize(name, w, 2), x, y, w, h, center, 4);
+}
+
 static void drawListRow(int idx, int y, int rowH, bool selected) {
   const int x = 8;
   const int w = tft.width() - 16;
