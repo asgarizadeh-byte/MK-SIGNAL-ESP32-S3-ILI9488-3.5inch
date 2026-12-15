@@ -642,7 +642,7 @@ void drawButtonRect(int x, int y, int w, int h,
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(txt, fill);
 
-  tft.drawString(label, x + w/2, y + h/2, font);
+  drawPanelText(label, x + 4, y, w - 8, h, true, (h >= 36 && w >= 88 && font <= 2) ? 4 : (font == 1 ? 2 : font));
 
   tft.setTextDatum(TL_DATUM);
   tft.setTextFont(1);
@@ -982,10 +982,10 @@ static void drawMkStatusChrome(bool bottomSeparator) {
   tft.fillRoundRect(3, 2, tft.width() - 6, h - 4, 2, UI_LABLE);
   tft.drawRoundRect(2, 1, tft.width() - 4, h - 2, 3, UI_LINE);
   tft.drawFastHLine(6, 2, tft.width() - 12, UI_HIGHLIGHT);
-  tft.drawFastVLine(126, 4, 12, UI_LINE);
-  tft.drawFastVLine(155, 4, 12, UI_LINE);
-  tft.drawFastVLine(190, 4, 12, UI_LINE);
-  tft.drawFastVLine(216, 4, 12, UI_LINE);
+  tft.drawFastVLine(tft.width() - 126, 4, 12, UI_LINE);
+  tft.drawFastVLine(tft.width() - 96, 4, 12, UI_LINE);
+  tft.drawFastVLine(tft.width() - 62, 4, 12, UI_LINE);
+  tft.drawFastVLine(tft.width() - 32, 4, 12, UI_LINE);
   tft.drawFastHLine(3, h - 2, tft.width() - 6,
                     bottomSeparator ? UI_ACCENT : UI_LINE);
 }
@@ -1092,7 +1092,7 @@ void drawStatusBar(float batteryVoltage, bool forceUpdate, bool bottomSeparator)
     constexpr int kBarH   = 20;
     constexpr int kIconY  = 2;
     constexpr int kIconW  = 16;
-    constexpr int wardGpsX = 108;
+    const int wardGpsX = tft.width() - 148;
     tft.fillRect(wardGpsX, kIconY, kIconW, kIconW, UI_LABLE);
     if (wardSatVisible) {
       tft.drawBitmap(wardGpsX, kIconY, bitmap_icon_satellite, kIconW, kIconW, TFT_ORANGE);
@@ -1115,9 +1115,9 @@ void drawStatusBar(float batteryVoltage, bool forceUpdate, bool bottomSeparator)
     drawMkStatusBattery(x, y, batteryAvailable ? batteryPercentage : -1,
                         batteryCharging);
 
-    tft.setCursor(x + 34, y + 2);
+    tft.setCursor(x + 34, 2);
     tft.setTextColor(batteryAvailable ? UI_ICON : TFT_YELLOW, UI_LABLE);
-    tft.setTextFont(1);
+    tft.setTextFont(2);
     tft.setTextSize(1);
     if (batteryAvailable) {
       tft.print(String(batteryPercentage) + "% ");
@@ -1125,12 +1125,13 @@ void drawStatusBar(float batteryVoltage, bool forceUpdate, bool bottomSeparator)
       tft.print(batteryCharging ? "CHG" : "BAT");
     }
     else tft.print("--");
+    tft.setTextFont(1);
 
-    constexpr int wardGpsX = 108;
-    constexpr int bleDrawX = 136;
-    constexpr int wifiX = 161;
-    constexpr int tempX = 199;
-    constexpr int sdX = 223;
+    const int wardGpsX = tft.width() - 148;
+    const int bleDrawX = tft.width() - 117;
+    const int wifiX = tft.width() - 87;
+    const int tempX = tft.width() - 54;
+    const int sdX = tft.width() - 24;
     constexpr int iconY = 2;
 
     if (wardSatVisible) {
@@ -2568,16 +2569,18 @@ void displayLogo(uint16_t color, int displayTime) {
   // Preserve the exact supplied MK SIGNAL artwork as a compact 1-bit mask.
   // The original full-screen RGB565 asset would consume 150 KiB; this mask is
   // only 9.6 KiB and lets the TFT create the chromatic glitch in real time.
+  const int logoX = (tft.width() - MK_SIGNAL_BOOT_WIDTH) / 2;
+  const int logoY = (tft.height() - MK_SIGNAL_BOOT_HEIGHT) / 2;
   auto drawMask = [&](int16_t x, uint16_t c) {
-    tft.drawBitmap(x, 0, mk_signal_boot_mask, MK_SIGNAL_BOOT_WIDTH,
+    tft.drawBitmap(logoX + x, logoY, mk_signal_boot_mask, MK_SIGNAL_BOOT_WIDTH,
                    MK_SIGNAL_BOOT_HEIGHT, c);
   };
   auto drawSlice = [&](int16_t y, int16_t h, int16_t x, uint16_t c,
                        bool clearFirst) {
     if (y < 0 || y >= MK_SIGNAL_BOOT_HEIGHT || h <= 0) return;
     if (y + h > MK_SIGNAL_BOOT_HEIGHT) h = MK_SIGNAL_BOOT_HEIGHT - y;
-    tft.setViewport(0, y, MK_SIGNAL_BOOT_WIDTH, h, false);
-    if (clearFirst) tft.fillRect(0, y, MK_SIGNAL_BOOT_WIDTH, h, TFT_BLACK);
+    tft.setViewport(logoX, logoY + y, MK_SIGNAL_BOOT_WIDTH, h, false);
+    if (clearFirst) tft.fillRect(logoX, logoY + y, MK_SIGNAL_BOOT_WIDTH, h, TFT_BLACK);
     drawMask(x, c);
     tft.resetViewport();
   };
@@ -2603,7 +2606,7 @@ void displayLogo(uint16_t color, int displayTime) {
   for (int16_t y = 0; y < MK_SIGNAL_BOOT_HEIGHT; y += 16) {
     drawSlice(y, 16, 0, color, false);
     if (y + 16 < MK_SIGNAL_BOOT_HEIGHT) {
-      tft.drawFastHLine(0, y + 15, MK_SIGNAL_BOOT_WIDTH, 0x1320);
+      tft.drawFastHLine(logoX, logoY + y + 15, MK_SIGNAL_BOOT_WIDTH, 0x1320);
     }
     delay(9);
   }
@@ -2627,12 +2630,12 @@ void displayLogo(uint16_t color, int displayTime) {
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
   tft.setTextFont(2);
   tft.setTextSize(1);
-  tft.drawString("DIV 2.1 by MK SIGNAL", tft.width() / 2, 286);
-  tft.fillRect(48, 303, 144, 2, color);
+  tft.drawString("DIV 2.1 by MK SIGNAL", tft.width() / 2, logoY + 286);
+  tft.fillRect(logoX + 48, logoY + 303, 144, 2, color);
   delay(70);
-  tft.fillRect(48, 303, 144, 2, TFT_BLACK);
+  tft.fillRect(logoX + 48, logoY + 303, 144, 2, TFT_BLACK);
   delay(45);
-  tft.fillRect(48, 303, 144, 2, color);
+  tft.fillRect(logoX + 48, logoY + 303, 144, 2, color);
   tft.setTextDatum(TL_DATUM);
 
   Serial.println("==================================");
@@ -2649,10 +2652,10 @@ namespace Terminal {
 #define TEXT_HEIGHT 16
 #define BOT_FIXED_AREA 0
 #define TOP_FIXED_AREA 86
-#define DISPLAY_WIDTH 240
-#define DISPLAY_HEIGHT 320
-#define SCREEN_WIDTH 240
-#define SCREENHEIGHT 320
+#define DISPLAY_WIDTH 320
+#define DISPLAY_HEIGHT 480
+#define SCREEN_WIDTH 320
+#define SCREENHEIGHT 480
 
 static bool uiDrawn = false;
 
@@ -2668,7 +2671,8 @@ boolean change_colour = 1;
 boolean selected = 1;
 boolean terminalActive = true;
 
-int blank[19];
+static constexpr int MAX_SCROLL_LINES = (DISPLAY_HEIGHT - TOP_FIXED_AREA) / TEXT_HEIGHT;
+int blank[MAX_SCROLL_LINES] = {};
 
 long baudRates[] = {9600, 19200, 38400, 57600, 115200};
 byte baudIndex = 0;
@@ -2700,23 +2704,23 @@ static void terminalCycleBaud() {
   Serial.end();
   delay(100);
   Serial.begin(baudRates[baudIndex]);
-  tft.fillRect(0, 37, DISPLAY_WIDTH, 16, ORANGE);
-  tft.setTextColor(TFT_WHITE, TFT_WHITE);
+  tft.fillRect(0, 44, DISPLAY_WIDTH, 34, ORANGE);
+  tft.setTextColor(TFT_BLACK, ORANGE);
   String baudMsg = " Serial Terminal - " + String(baudRates[baudIndex]) + " baud ";
-  tft.drawCentreString(baudMsg, DISPLAY_WIDTH / 2, 37, 2);
+  drawPanelText(baudMsg, 6, 44, DISPLAY_WIDTH - 12, 34, true, 4);
   delay(10);
 }
 
 static void terminalSetActive(bool active) {
   terminalActive = active;
   delay(10);
-  tft.fillRect(0, 37, DISPLAY_WIDTH, 16, ORANGE);
-  tft.setTextColor(TFT_WHITE, TFT_WHITE);
+  tft.fillRect(0, 44, DISPLAY_WIDTH, 34, ORANGE);
+  tft.setTextColor(TFT_BLACK, ORANGE);
   if (active) {
-    tft.drawCentreString(" Serial Terminal Active ", DISPLAY_WIDTH / 2, 37, 2);
+    drawPanelText("Serial Terminal Active", 6, 44, DISPLAY_WIDTH - 12, 34, true, 4);
   } else {
     String baudMsg = " Serial Terminal - " + String(baudRates[baudIndex]) + " baud ";
-    tft.drawCentreString(baudMsg, DISPLAY_WIDTH / 2, 37, 2);
+    drawPanelText(baudMsg, 6, 44, DISPLAY_WIDTH - 12, 34, true, 4);
   }
   terminalUpdateNavLabels();
 }
@@ -2740,12 +2744,13 @@ static void terminalHandleNavButtons() {
 
 void runUI() {
 
+    #undef STATUS_BAR_Y_OFFSET
     #define STATUS_BAR_Y_OFFSET 20
     #define STATUS_BAR_HEIGHT 20
     #define ICON_SIZE 16
     #define ICON_NUM 3
 
-    static int iconX[ICON_NUM] = {210, 170, 10};
+    static int iconX[ICON_NUM] = {TFT_WIDTH - 34, TFT_WIDTH - 74, 10};
     static int iconY = STATUS_BAR_Y_OFFSET;
 
     static const unsigned char* icons[ICON_NUM] = {
@@ -2755,7 +2760,7 @@ void runUI() {
     };
 
     if (!uiDrawn) {
-        tft.drawLine(0, 19, 240, 19, TFT_WHITE);
+        tft.drawLine(0, 19, TFT_WIDTH, 19, TFT_WHITE);
         tft.fillRect(0, STATUS_BAR_Y_OFFSET, SCREEN_WIDTH, STATUS_BAR_HEIGHT, DARK_GRAY);
 
         for (int i = 0; i < ICON_NUM; i++) {
@@ -2785,18 +2790,18 @@ void runUI() {
                     Serial.end();
                     delay(100);
                     Serial.begin(baudRates[baudIndex]);
-                    tft.fillRect(0, 37, DISPLAY_WIDTH, 16, ORANGE);
-                    tft.setTextColor(TFT_WHITE, TFT_WHITE);
+                    tft.fillRect(0, 44, DISPLAY_WIDTH, 34, ORANGE);
+                    tft.setTextColor(TFT_BLACK, ORANGE);
                     String baudMsg = " Serial Terminal - " + String(baudRates[baudIndex]) + " baud ";
-                    tft.drawCentreString(baudMsg, DISPLAY_WIDTH / 2, 37, 2);
+                    drawPanelText(baudMsg, 6, 44, DISPLAY_WIDTH - 12, 34, true, 4);
                     delay(10);
                   }
                     break;
                 case 1:
                     delay(10);
-                    tft.fillRect(0, 37, DISPLAY_WIDTH, 16, ORANGE);
-                    tft.setTextColor(TFT_WHITE, TFT_WHITE);
-                    tft.drawCentreString(" Serial Terminal Active ", DISPLAY_WIDTH / 2, 37, 2);
+                    tft.fillRect(0, 44, DISPLAY_WIDTH, 34, ORANGE);
+                    tft.setTextColor(TFT_BLACK, ORANGE);
+                    drawPanelText("Serial Terminal Active", 6, 44, DISPLAY_WIDTH - 12, 34, true, 4);
                     terminalActive = true;
                     break;
 
@@ -2836,7 +2841,7 @@ void runUI() {
 }
 
 void scrollAddress(uint16_t vsp) {
-  tft.writecommand(ILI9341_VSCRSADD);
+  tft.writecommand(0x37);
   tft.writedata(vsp >> 8);
   tft.writedata(vsp);
 }
@@ -2846,7 +2851,7 @@ int scroll_line() {
   tft.fillRect(0, yStart, blank[(yStart - TOP_FIXED_AREA) / TEXT_HEIGHT], TEXT_HEIGHT, TFT_BLACK);
 
   yStart += TEXT_HEIGHT;
-  const int scrollLimit = DISPLAY_HEIGHT - terminalBotFixedArea();
+  const int scrollLimit = TOP_FIXED_AREA + yArea;
   if (yStart >= scrollLimit) {
     yStart = TOP_FIXED_AREA + (yStart - scrollLimit);
   }
@@ -2856,7 +2861,7 @@ int scroll_line() {
 }
 
 void setupScrollArea(uint16_t tfa, uint16_t bfa) {
-  tft.writecommand(ILI9341_VSCRDEF);
+  tft.writecommand(0x33);
   tft.writedata(tfa >> 8);
   tft.writedata(tfa);
   tft.writedata((DISPLAY_HEIGHT - tfa - bfa) >> 8);
@@ -2870,10 +2875,10 @@ void terminalSetup() {
   setupTouchscreen();
   tft.fillScreen(TFT_BLACK);
 
-  tft.fillRect(0, 37, DISPLAY_WIDTH, 16, ORANGE);
-  tft.setTextColor(TFT_WHITE, TFT_WHITE);
+  tft.fillRect(0, 44, DISPLAY_WIDTH, 34, ORANGE);
+  tft.setTextColor(TFT_BLACK, ORANGE);
   String baudMsg = " Serial Terminal - " + String(baudRates[baudIndex]) + " baud ";
-  tft.drawCentreString(baudMsg, DISPLAY_WIDTH / 2, 37, 2);
+  drawPanelText(baudMsg, 6, 44, DISPLAY_WIDTH - 12, 34, true, 4);
 
   float currentBatteryVoltage = readBatteryVoltage();
 
@@ -2883,12 +2888,15 @@ void terminalSetup() {
 
   Serial.begin(baudRates[baudIndex]);
 
-  const int bfa = terminalBotFixedArea();
-  yArea = DISPLAY_HEIGHT - TOP_FIXED_AREA - bfa;
-  yDraw = DISPLAY_HEIGHT - bfa - TEXT_HEIGHT;
-  setupScrollArea(TOP_FIXED_AREA, bfa);
-
-  for (byte i = 0; i < 19; i++) blank[i] = 0;
+  const int availableHeight = DISPLAY_HEIGHT - TOP_FIXED_AREA - terminalBotFixedArea();
+  const int scrollRows = constrain(availableHeight / TEXT_HEIGHT, 0, MAX_SCROLL_LINES);
+  if (scrollRows <= 0) return;
+  yArea = scrollRows * TEXT_HEIGHT;
+  yStart = TOP_FIXED_AREA;
+  yDraw = TOP_FIXED_AREA + yArea - TEXT_HEIGHT;
+  xPos = 0;
+  setupScrollArea(TOP_FIXED_AREA, DISPLAY_HEIGHT - TOP_FIXED_AREA - yArea);
+  for (int i = 0; i < MAX_SCROLL_LINES; ++i) blank[i] = 0;
 
   terminalUpdateNavLabels();
 }
@@ -2906,13 +2914,13 @@ void terminalLoop() {
     byte charCount = 0;
     while (Serial.available() && charCount < 10) {
       data = Serial.read();
-      if (data == '\r' || xPos > 231) {
+      if (data == '\r' || xPos > DISPLAY_WIDTH - 9) {
         xPos = 0;
         yDraw = scroll_line();
       }
       if (data > 31 && data < 128) {
         xPos += tft.drawChar(data, xPos, yDraw, 2);
-        blank[(18 + (yStart - TOP_FIXED_AREA) / TEXT_HEIGHT) % 19] = xPos;
+        blank[(yDraw - TOP_FIXED_AREA) / TEXT_HEIGHT] = xPos;
       }
       charCount++;
       }
@@ -3391,8 +3399,7 @@ static void setLabelFont() { tft.setTextFont(2); }
 static void drawTitle() {
   setTitleFont();
   tft.setTextColor(textStrong, UI.bg);
-  tft.setCursor(PAD_X, TITLE_Y);
-  tft.print("Settings");
+  drawPanelText("Settings", PAD_X, TITLE_Y, SCREEN_W - 2 * PAD_X, TITLE_H, false, 4);
 }
 
 static void drawCardStatic(int i, bool selected) {
@@ -3406,9 +3413,7 @@ static void drawCardStatic(int i, bool selected) {
 
   setLabelFont();
   tft.setTextColor(textDim, UI_BG);
-  int ty = r.y + (r.h/2 - 6);
-  tft.setCursor(r.x, ty);
-  tft.print(itemLabel(i));
+  drawPanelText(itemLabel(i), r.x, r.y, LABEL_W - 3, r.h);
 
   tft.drawLine(PAD_X, r.y + r.h - 1, SCREEN_W - PAD_X, r.y + r.h - 1, UI_LINE);
 }
@@ -3622,9 +3627,7 @@ static void drawLanguageWidget(UiLanguage language, bool) {
   const char* label = uiLanguageName(language);
   setLabelFont();
   tft.setTextColor(textStrong, UI_BG);
-  const int width = tft.textWidth(label);
-  tft.setCursor(r.x + r.w - width - 8, r.y + (r.h / 2 - 6));
-  tft.print(label);
+  drawPanelText(label, r.x + LABEL_W, r.y, r.w - LABEL_W - 8, r.h, true, 4);
 }
 
 static void drawLanguage(UiLanguage language, bool selected) {
@@ -3635,7 +3638,7 @@ static void drawLanguage(UiLanguage language, bool selected) {
 static Rect backRect(){
   int h = tft.height();
   int bwTotal = SCREEN_W - PAD_X*2;
-  int bh = 24;
+  int bh = 40;
   int bx = PAD_X;
   int by = h - bh - 8;
   const int gap = 8;
@@ -3655,14 +3658,13 @@ static void drawFooterButton(const Rect& b, const char* label, uint16_t body, ui
 }
 static void footerToast(const char* msg, uint16_t color){
   Rect b = backRect();
-  int y = b.y - 18;
-  int h = 14;
+  int y = b.y - 22;
+  int h = 20;
   tft.fillRect(PAD_X, y, SCREEN_W - PAD_X*2, h, UI_BG);
   tft.setTextColor(color, UI_BG);
   tft.setTextFont(1);
   tft.setTextSize(1);
-  tft.setCursor(PAD_X, y + 3);
-  tft.print(msg);
+  drawPanelText(msg, PAD_X, y, SCREEN_W - 2 * PAD_X, h, true);
 }
 static void drawFooter(bool backPressed=false, bool savePressed=false){
   Rect b = backRect();
@@ -5179,7 +5181,15 @@ void shutdown() {
 namespace TouchCalib {
 static int stepIdx = 0;
 static uint16_t xs[4], ys[4];
+#if defined(TOUCH_CAL_INSET)
+static constexpr int leftEdge = TOUCH_CAL_INSET, topEdge = TOUCH_CAL_INSET;
+static constexpr int rightEdge = TFT_WIDTH - 1 - TOUCH_CAL_INSET;
+static constexpr int bottomEdge = TFT_HEIGHT - 1 - TOUCH_CAL_INSET;
+static const int pts[4][2] = {{leftEdge,topEdge}, {rightEdge,topEdge},
+                             {rightEdge,bottomEdge}, {leftEdge,bottomEdge}};
+#else
 static const int pts[4][2] = { {20,20}, {TFT_WIDTH-20,20}, {TFT_WIDTH-20,TFT_HEIGHT-20}, {20,TFT_HEIGHT-20} };
+#endif
 static bool waitForRelease = true;
 static uint32_t releasedSinceMs = 0;
 
@@ -5188,9 +5198,8 @@ static void drawTarget(int x,int y){
   tft.drawCircle(x,y,10,UI_ICON);
   tft.drawLine(x-14,y, x+14,y, UI_ICON);
   tft.drawLine(x,y-14, x,y+14, UI_ICON);
-  tft.setCursor(70, 8);
   tft.setTextColor(UI_TEXT, UI_BG);
-  tft.print("Touch and release target");
+  drawPanelText("Touch and release target", 8, TFT_HEIGHT / 2 - 18, TFT_WIDTH - 16, 36, true, 4);
 }
 
 void setup(){
@@ -5202,10 +5211,17 @@ void setup(){
 
 void loop(){
   if (stepIdx>=4){
+#if defined(TOUCH_CAL_INSET)
+    uint16_t xMin = (xs[0] + xs[3]) / 2;
+    uint16_t xMax = (xs[1] + xs[2]) / 2;
+    uint16_t yMin = (ys[0] + ys[1]) / 2;
+    uint16_t yMax = (ys[2] + ys[3]) / 2;
+#else
     uint16_t xMin = min(xs[0], xs[3]);
     uint16_t xMax = max(xs[1], xs[2]);
     uint16_t yMin = min(ys[0], ys[1]);
     uint16_t yMax = max(ys[2], ys[3]);
+#endif
     const uint16_t xSpan = (xMax > xMin) ? (xMax - xMin) : (xMin - xMax);
     const uint16_t ySpan = (yMax > yMin) ? (yMax - yMin) : (yMin - yMax);
 
@@ -5215,15 +5231,17 @@ void loop(){
 
     // Do not replace a usable profile with four samples from one place, a
     // released panel, or a wrongly interpreted SPI response.
-    if (xSpan < 1800 || ySpan < 1800) {
+    if (xSpan < 1800 || ySpan < 1800
+#if defined(TOUCH_CAL_INSET)
+        || xMin <= xMax || yMin >= yMax
+#endif
+    ) {
       tft.fillScreen(UI_BG);
       tft.setTextColor(UI.warn, UI_BG);
-      tft.setCursor(28, 90);
-      tft.print("Invalid calibration");
-      tft.setCursor(18, 116);
-      tft.printf("X span:%u  Y span:%u", xSpan, ySpan);
-      tft.setCursor(22, 145);
-      tft.print("Keeping factory profile");
+      drawPanelText("Invalid calibration", 8, 120, TFT_WIDTH - 16, 34, true, 4);
+      drawPanelText(String("X span:") + String(xSpan) + "  Y span:" + String(ySpan),
+                    8, 166, TFT_WIDTH - 16, 24, true);
+      drawPanelText("Keeping factory profile", 8, 204, TFT_WIDTH - 16, 26, true);
       delay(1600);
       setup();
       return;
@@ -5240,12 +5258,11 @@ void loop(){
 
     tft.fillScreen(UI_BG);
     tft.setTextColor(ok ? UI.ok : UI.warn, UI_BG);
-    tft.setCursor(70, 8);
-    tft.print(ok ? "Calibration Saved" : "Save FAILED");
-
+    drawPanelText(ok ? "Calibration Saved" : "Save FAILED", 8, 154, TFT_WIDTH - 16, 36, true, 4);
     tft.setTextColor(UI_TEXT, UI_BG);
-    tft.setCursor(70,28);
-    tft.printf("X:[%u..%u] Y:[%u..%u]", xMin,xMax,yMin,yMax);
+    char ranges[64];
+    snprintf(ranges, sizeof(ranges), "X:[%u..%u] Y:[%u..%u]", xMin,xMax,yMin,yMax);
+    drawPanelText(ranges, 8, 206, TFT_WIDTH - 16, 26, true);
 
     delay(1200);
     feature_exit_requested = true;
