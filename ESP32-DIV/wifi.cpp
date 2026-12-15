@@ -1656,7 +1656,7 @@ void displayPrint(String text, uint16_t color, bool extraSpace = false) {
   const int bodyBottom = wifiContentBottom();
   for (int i = 0; i < lineIndex; i++) {
     int yPos = i * 12 + 45;
-    if (yPos + LINE_HEIGHT > bodyBottom) {
+    if (yPos + 12 > bodyBottom) {
       break;
     }
     tft.drawFastHLine(0, 19, tft.width(), UI_LINE);
