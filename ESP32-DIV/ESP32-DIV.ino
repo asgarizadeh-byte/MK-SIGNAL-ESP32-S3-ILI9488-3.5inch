@@ -718,6 +718,7 @@ static bool readMenuTouchXY(int& x, int& y) {
         s_menuTouchReleaseTracking = true;
       } else if (now - s_menuTouchReleasedAt >= MENU_TOUCH_RELEASE_STABLE_MS) {
         s_menuTouchPressReported = false;
+        s_menuTouchPressTracking = false;
         s_menuTouchReleaseTracking = false;
         s_touchDiagMenuDown = false;
         Serial.printf("[touch-diag] stable up duration=%lu\n",
@@ -744,6 +745,7 @@ static bool readMenuTouchXY(int& x, int& y) {
   }
   if (now - s_menuTouchPressedAt >= MENU_TOUCH_PRESS_STABLE_MS) {
     s_menuTouchPressReported = true;
+    s_menuTouchPressTracking = false;
     s_touchDiagMenuDown = true;
     Serial.printf("[touch-diag] stable down duration=%lu x=%d y=%d\n",
                   static_cast<unsigned long>(now - s_menuTouchPressedAt), x, y);
