@@ -1,5 +1,5 @@
-#ifndef UTILS_H
-#define UTILS_H
+#ifndef MK_SIGNAL_UTILS_H
+#define MK_SIGNAL_UTILS_H
 
 #include <SD.h>
 #include <SPI.h>
@@ -17,6 +17,32 @@
 
 #include "LocalizedTFT.h"
 extern LocalizedTFT tft;
+
+// Measure translated text at its final size, keeping the caller's alignment.
+inline void drawPanelText(const String& text, int x, int y, int w, int h,
+                          bool centered = false, uint8_t preferred = 2) {
+  if (!text.length() || w < 1 || h < 8) return;
+  const uint8_t datum = tft.getTextDatum();
+  tft.setTextSize(1);
+  uint8_t font = preferred;
+  if (tft.fontHeight(font) > h || tft.textWidth(text, font) > w) font = 2;
+  if (tft.fontHeight(font) > h || tft.textWidth(text, font) > w) font = 1;
+  tft.setTextDatum(centered ? MC_DATUM : ML_DATUM);
+  const int cx = centered ? x + w / 2 : x;
+  if (tft.textWidth(text, font) <= w) {
+    tft.drawString(text, cx, y + h / 2, font);
+  } else {
+    String shortText = tr(text.c_str());
+    while (shortText.length() && tft.textWidth(shortText + "...", font) > w) {
+      int pos = shortText.length() - 1;
+      while (pos && ((uint8_t)shortText[pos] & 0xC0) == 0x80) --pos;
+      shortText.remove(pos);
+    }
+    if (tft.textWidth("...", font) <= w)
+      tft.drawString(shortText + "...", cx, y + h / 2, font);
+  }
+  tft.setTextDatum(datum);
+}
 
 // Top toolbars use legacy 16x16 bitmaps. Render them at 20x20 and give each
 // control a finger-sized hit area without changing the compact menu layout.
@@ -268,9 +294,9 @@ namespace FeatureUI {
     bool disabled;
   };
 
-  constexpr int16_t FOOTER_H = 34;
-  constexpr int16_t BTN_H    = 26;
-  constexpr int16_t PAD_X    = 8;
+  constexpr int16_t FOOTER_H = 52;
+  constexpr int16_t BTN_H    = 44;
+  constexpr int16_t PAD_X    = 10;
   constexpr int16_t GAP_X    = 8;
 
   void drawFooterBg();
