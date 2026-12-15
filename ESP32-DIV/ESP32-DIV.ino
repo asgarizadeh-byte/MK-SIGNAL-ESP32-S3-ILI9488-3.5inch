@@ -578,9 +578,15 @@ static bool s_touchNavHeld[5] = {false, false, false, false, false};
 static bool s_menuTouchNeedsRelease = false;
 static bool s_menuTouchReleaseTracking = false;
 static uint32_t s_menuTouchReleasedAt = 0;
+static bool s_menuTouchPressTracking = false;
+static bool s_menuTouchPressReported = false;
+static uint32_t s_menuTouchPressedAt = 0;
+static int s_menuTouchCandidateX = 0;
+static int s_menuTouchCandidateY = 0;
 static bool s_touchDiagMenuDown = false;
 static bool s_touchDiagBlockedDown = false;
-static constexpr uint32_t MENU_TOUCH_RELEASE_STABLE_MS = 30;
+static constexpr uint32_t MENU_TOUCH_PRESS_STABLE_MS = 40;
+static constexpr uint32_t MENU_TOUCH_RELEASE_STABLE_MS = 120;
 // A SELECT edge is used to enter a menu/feature.  Keep that same physical or
 // touch press from being observed as the feature's level-triggered Exit action
 // until every SELECT source has been released once.
@@ -595,6 +601,8 @@ static constexpr int16_t TOUCH_NAV_BAR_H = FeatureUI::FOOTER_H;
 static void requireMenuTouchRelease() {
   s_menuTouchNeedsRelease = true;
   s_menuTouchReleaseTracking = false;
+  s_menuTouchPressTracking = false;
+  s_menuTouchPressReported = true;
   s_touchDiagMenuDown = false;
   s_touchDiagBlockedDown = false;
   Serial.printf("[touch-diag] release guard armed t=%lu\n",
@@ -687,22 +695,61 @@ static bool readMenuTouchXY(int& x, int& y) {
     } else if (millis() - s_menuTouchReleasedAt >= MENU_TOUCH_RELEASE_STABLE_MS) {
       s_menuTouchNeedsRelease = false;
       s_menuTouchReleaseTracking = false;
+      s_menuTouchPressTracking = false;
+      s_menuTouchPressReported = false;
+      s_touchDiagMenuDown = false;
       Serial.printf("[touch-diag] release confirmed t=%lu\n",
                     static_cast<unsigned long>(millis()));
     }
     return false;
   }
-  if (down != s_touchDiagMenuDown) {
-    if (down) {
-      Serial.printf("[touch-diag] down x=%d y=%d t=%lu\n",
-                    x, y, static_cast<unsigned long>(millis()));
-    } else {
-      Serial.printf("[touch-diag] up t=%lu\n",
-                    static_cast<unsigned long>(millis()));
+
+  const uint32_t now = millis();
+  if (!down) {
+    if (s_menuTouchPressTracking && !s_menuTouchPressReported) {
+      Serial.printf("[touch-diag] pulse rejected duration=%lu x=%d y=%d\n",
+                    static_cast<unsigned long>(now - s_menuTouchPressedAt),
+                    s_menuTouchCandidateX, s_menuTouchCandidateY);
+      s_menuTouchPressTracking = false;
     }
-    s_touchDiagMenuDown = down;
+    if (s_menuTouchPressReported) {
+      if (!s_menuTouchReleaseTracking) {
+        s_menuTouchReleasedAt = now;
+        s_menuTouchReleaseTracking = true;
+      } else if (now - s_menuTouchReleasedAt >= MENU_TOUCH_RELEASE_STABLE_MS) {
+        s_menuTouchPressReported = false;
+        s_menuTouchReleaseTracking = false;
+        s_touchDiagMenuDown = false;
+        Serial.printf("[touch-diag] stable up duration=%lu\n",
+                      static_cast<unsigned long>(now - s_menuTouchReleasedAt));
+      }
+    } else {
+      s_menuTouchReleaseTracking = false;
+    }
+    return false;
   }
-  return down;
+
+  s_menuTouchReleaseTracking = false;
+  if (s_menuTouchPressReported) {
+    return false;
+  }
+  if (!s_menuTouchPressTracking) {
+    s_menuTouchPressTracking = true;
+    s_menuTouchPressedAt = now;
+    s_menuTouchCandidateX = x;
+    s_menuTouchCandidateY = y;
+    Serial.printf("[touch-diag] candidate x=%d y=%d t=%lu\n",
+                  x, y, static_cast<unsigned long>(now));
+    return false;
+  }
+  if (now - s_menuTouchPressedAt >= MENU_TOUCH_PRESS_STABLE_MS) {
+    s_menuTouchPressReported = true;
+    s_touchDiagMenuDown = true;
+    Serial.printf("[touch-diag] stable down duration=%lu x=%d y=%d\n",
+                  static_cast<unsigned long>(now - s_menuTouchPressedAt), x, y);
+    return true;
+  }
+  return false;
 }
 
 void redrawTouchButtonBar() {
