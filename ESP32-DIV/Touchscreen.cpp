@@ -65,6 +65,12 @@ static bool readSharedTouchSample(int16_t& x, int16_t& y, int16_t& z, uint16_t z
   uint16_t rawY = 0;
   tft.getTouchRaw(&rawX, &rawY);
   applyTouchRotation((int16_t)rawX, (int16_t)rawY, x, y);
+#if TOUCH_SWAP_AXES
+  // Present panel axes in screen order to both calibration and normal input.
+  const int16_t rotatedX = x;
+  x = y;
+  y = rotatedX;
+#endif
   return true;
 }
 #endif
@@ -195,7 +201,11 @@ bool readTouchRawXY(int16_t& x, int16_t& y, uint16_t zThresh) {
 
 static void mapTouchToScreen(int16_t rawX, int16_t rawY, int& x, int& y) {
   auto& s = settings();
-#if defined(BOARD_CYD)
+#if defined(TOUCH_CAL_INSET)
+  constexpr int margin = TOUCH_CAL_INSET;
+  x = ::map(rawX, s.touchXMin, s.touchXMax, margin, TFT_WIDTH - 1 - margin);
+  y = ::map(rawY, s.touchYMax, s.touchYMin, margin, TFT_HEIGHT - 1 - margin);
+#elif defined(BOARD_CYD)
   // Same axis order as the RNT CYD touch test (no inverted Y).
   x = ::map(rawX, s.touchXMin, s.touchXMax, 0, TFT_WIDTH - 1);
   y = ::map(rawY, s.touchYMin, s.touchYMax, 0, TFT_HEIGHT - 1);

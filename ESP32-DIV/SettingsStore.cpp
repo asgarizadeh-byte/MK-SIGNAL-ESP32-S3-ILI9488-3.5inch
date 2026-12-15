@@ -196,6 +196,10 @@ static bool settingsTouchSavedForBoard(const StaticJsonDocument<512>& doc) {
 }
 
 static bool touchCalibrationSane(const AppSettings& s) {
+#if defined(TOUCH_CAL_INSET)
+  // Reject legacy profiles with incompatible axis directions.
+  if (s.touchXMin <= s.touchXMax || s.touchYMin <= s.touchYMax) return false;
+#endif
   const int xSpan = abs((int)s.touchXMax - (int)s.touchXMin);
   const int ySpan = abs((int)s.touchYMax - (int)s.touchYMin);
   return s.touchXMin <= 4095 && s.touchXMax <= 4095 &&
