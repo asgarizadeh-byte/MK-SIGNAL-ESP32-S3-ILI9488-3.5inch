@@ -14,14 +14,38 @@
 // Optional fixed PCF8574 I2C address (0x20-0x27). Leave commented for auto-detect.
 //#define pcf_ADDR 0x20
 
-// Factory calibration captured from this DIV V2.1 production panel. A valid
-// /config/settings.json on SD can still override it, but touch remains usable
-// when the card is absent or temporarily unmounted.
-#define TOUCH_X_MIN 613
-#define TOUCH_X_MAX 3603
-#define TOUCH_Y_MIN 3719
-#define TOUCH_Y_MAX 627
-
+#if defined(BOARD_ESP32_DIV_V2)
+#ifndef TFT_WIDTH
+#define TFT_WIDTH  320
+#endif
+#ifndef TFT_HEIGHT
+#define TFT_HEIGHT 480
+#endif
+#define TFT_ROTATION 2
+// TOUCH_SHARES_TFT_SPI selects the legacy SD path in MK. Keep its default.
+#define XPT2046_CS   18
+#define XPT2046_MOSI 40
+#define XPT2046_MISO 39
+#define XPT2046_CLK  41
+#define XPT2046_IRQ  255
+#define TOUCH_ROTATION 0
+#define TOUCH_PROFILE_ID "MSP3520_320x480_R2_T0"
+#define TOUCH_X_MIN 3570
+#define TOUCH_X_MAX 579
+#define TOUCH_Y_MIN 3663
+#define TOUCH_Y_MAX 407
+#define BACKLIGHT_PIN 7
+#define PN532_SS 4
+#define SD_MISO 13
+#define SD_CS 10
+#define SD_CS_PIN 10
+#define IR_RX_PIN 21
+#define IR_TX_PIN 1
+#define TOUCH_USES_TFT_SPI 1
+#define TOUCH_SWAP_AXES 1
+// MK stores Y in bottom, top order. Calibration targets are inset.
+#define TOUCH_CAL_INSET 20
+#endif
 #if !defined(BOARD_ESP32_DIV_V2) && !defined(BOARD_CYD) && !defined(BOARD_ESP32_DIV_V1)
 #define BOARD_ESP32_DIV_V2
 #endif

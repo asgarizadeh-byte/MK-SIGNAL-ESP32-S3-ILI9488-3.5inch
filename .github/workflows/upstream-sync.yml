@@ -1,0 +1,139 @@
+name: Upstream sync
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync, build, and merge upstream
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PlatformIO
+        run: python -m pip install platformio==6.2.0
+      - name: Configure sync branch and merge upstream
+        id: merge
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/K-Spade/ESP32-DIV.git
+          git fetch --no-tags upstream main
+          git fetch --no-tags origin main
+          if git merge-base --is-ancestor upstream/main origin/main; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git checkout -B automation/upstream-sync origin/main
+          if git merge --no-edit upstream/main; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+          else
+            if [ -z "$(git diff --name-only --diff-filter=U)" ]; then
+              exit 1
+            fi
+            git merge --abort
+            git checkout -B automation/upstream-sync upstream/main
+            git push --force-with-lease origin HEAD:refs/heads/automation/upstream-sync
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Open or update conflict-review pull request
+        if: steps.merge.outputs.conflict == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body_file="$RUNNER_TEMP/upstream-sync.md"
+          cat > "$body_file" <<'EOF'
+          Upstream changes conflict with this repository's local configuration.
+
+          This pull request is intentionally not built or merged automatically. Review the conflicts and preserve the board, touch-calibration, and UI customizations before merging.
+          EOF
+          number="$(gh pr list --head "${GITHUB_REPOSITORY_OWNER}:automation/upstream-sync" --base main --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "Upstream sync requires conflict review" --body-file "$body_file"
+          else
+            gh pr create --base main --head automation/upstream-sync \
+              --title "Upstream sync requires conflict review" --body-file "$body_file"
+          fi
+      - name: Build and package upstream candidate
+        if: steps.merge.outputs.changed == 'true' && steps.merge.outputs.conflict != 'true'
+        run: |
+          python -m platformio run -e mk-signal-div-v2-1-stable
+          python build-tools/package_firmware.py
+      - name: Publish build status on candidate commit
+        if: steps.merge.outputs.changed == 'true' && steps.merge.outputs.conflict != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          candidate_sha="$(git rev-parse HEAD)"
+          git push --force-with-lease origin HEAD:refs/heads/automation/upstream-sync
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${candidate_sha}" \
+            -f state=success \
+            -f context="Build firmware" \
+            -f description="PlatformIO build and flash-image packaging succeeded" \
+            -f target_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+      - name: Open or update upstream pull request
+        if: steps.merge.outputs.changed == 'true' && steps.merge.outputs.conflict != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body_file="$RUNNER_TEMP/upstream-sync.md"
+          cat > "$body_file" <<'EOF'
+          Updates this repository from `K-Spade/ESP32-DIV` main.
+
+          The candidate was built and its complete flash image was packaged before this pull request was opened. The workflow merges only this upstream-sync pull request and publishes the firmware after the merge succeeds.
+          EOF
+          number="$(gh pr list --head "${GITHUB_REPOSITORY_OWNER}:automation/upstream-sync" --base main --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "Sync upstream firmware" --body-file "$body_file"
+          else
+            gh pr create --base main --head automation/upstream-sync \
+              --title "Sync upstream firmware" --body-file "$body_file"
+          fi
+      - name: Merge only the verified upstream pull request
+        if: steps.merge.outputs.changed == 'true' && steps.merge.outputs.conflict != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number="$(gh pr list --head "${GITHUB_REPOSITORY_OWNER}:automation/upstream-sync" --base main --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$number" ]; then
+            echo "The upstream-sync pull request was not found."
+            exit 1
+          fi
+          gh pr merge "$number" --squash --delete-branch
+          merged_sha="$(gh pr view "$number" --json mergeCommit --jq '.mergeCommit.oid')"
+          if [ -z "$merged_sha" ] || [ "$merged_sha" = "null" ]; then
+            echo "The verified upstream pull request did not merge."
+            exit 1
+          fi
+          tag="firmware-${merged_sha}"
+          asset="dist/MK-SIGNAL-ESP32-S3-ILI9488-3.5inch-flash.bin"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$asset" --clobber
+          else
+            gh release create "$tag" "$asset" \
+              --title "Firmware ${merged_sha::12}" \
+              --notes "Automated PlatformIO build from ${merged_sha}." \
+              --target "$merged_sha" \
+              --latest
+          fi

@@ -21,12 +21,12 @@ uint16_t uiUniversalColor();
 
 #ifdef TFT_GREEN
 #undef TFT_GREEN
-#endif
 #define TFT_GREEN GREEN
+#endif
 #ifdef TFT_GREENYELLOW
 #undef TFT_GREENYELLOW
-#endif
 #define TFT_GREENYELLOW GREEN
+#endif
 
 // MK SIGNAL "Ghost Fleet" palette. Dark mode intentionally starts at true
 // black rather than the former blue-grey. The extra shades are kept in the
@@ -167,8 +167,8 @@ static const uint8_t OBF_WB[]   = {75, 97, 110, 109, 122, 92, 109, 107, 96, 38, 
 #if BOARD_HAS_ESP32S3
 #define ESP32DIV_FFT_SAMPLES       256
 #define ESP32DIV_FFT_PALETTE_SIZE  128
-#define ESP32DIV_PKT_GRAPH_WIDTH   240
-#define ESP32DIV_JD_WAVE_WIDTH     220
+#define ESP32DIV_PKT_GRAPH_WIDTH   320
+#define ESP32DIV_JD_WAVE_WIDTH     300
 #define ESP32DIV_JD_RSSI_SAMPLES   128
 #define ESP32DIV_BLE_SCANNER_BARS  128
 #define ESP32DIV_BLE_SCANNER_CHANS 128
@@ -279,7 +279,7 @@ static const uint8_t OBF_WB[]   = {75, 97, 110, 109, 122, 92, 109, 107, 96, 38, 
 #endif
 
 /* Actual touch topology. DIV V2.1 routes XPT2046 and TFT to the same HSPI
- * pins (36/37/35) with separate CS lines. */
+ * pins (41/39/40) with separate CS lines. */
 #ifndef TOUCH_USES_TFT_SPI
 #if defined(BOARD_ESP32_DIV_V2)
 #define TOUCH_USES_TFT_SPI 1

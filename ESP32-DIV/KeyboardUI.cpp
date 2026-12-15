@@ -17,14 +17,14 @@ static inline uint16_t KB_WARN()   { return UI_WARN; }
 
 constexpr int INPUT_X      = 10;
 constexpr int INPUT_Y      = 55;
-constexpr int INPUT_W      = 220;
-constexpr int INPUT_H      = 25;
+constexpr int INPUT_W      = TFT_WIDTH - 20;
+constexpr int INPUT_H      = 42;
 
-constexpr int KEY_W        = 22;
-constexpr int KEY_H        = 22;
-constexpr int KEY_SPACING  = 2;
-constexpr int KEY_START_X  = 1;
-constexpr int KEY_START_Y  = 95;
+constexpr int KEY_W        = 28;
+constexpr int KEY_H        = 46;
+constexpr int KEY_SPACING  = 3;
+constexpr int KEY_START_X  = 6;
+constexpr int KEY_START_Y  = 116;
 
 constexpr unsigned long CURSOR_BLINK_MS = 500;
 
@@ -144,7 +144,7 @@ static String kbInputVisibleText(const String& value, bool cursorOn, int maxPixe
 
 void drawInputField(const String& value, bool cursorOn) {
   constexpr int padX = 5;
-  constexpr int padY = 5;
+  constexpr int padY = (INPUT_H - 16) / 2;
   const int innerW = INPUT_W - padX * 2;
 
   tft.fillRect(INPUT_X, INPUT_Y, INPUT_W, INPUT_H, KB_SURF());
@@ -161,12 +161,10 @@ void drawTitles(const OnScreenKeyboardConfig& cfg) {
   tft.setTextColor(KB_BORDER(), KB_BG());
   tft.setTextSize(1);
   if (cfg.titleLine1 && cfg.titleLine1[0]) {
-    tft.setCursor(1, 230);
-    tft.println(cfg.titleLine1);
+    drawPanelText(cfg.titleLine1, 10, 316, TFT_WIDTH - 20, 24, true);
   }
   if (cfg.titleLine2 && cfg.titleLine2[0]) {
-    tft.setCursor(20, 245);
-    tft.println(cfg.titleLine2);
+    drawPanelText(cfg.titleLine2, 10, 342, TFT_WIDTH - 20, 24, true);
   }
 }
 
@@ -184,8 +182,8 @@ void drawKeyboardKeys(const char* const* rows, uint8_t rowCount,
 
       tft.fillRect(x, y, KEY_W, KEY_H, fill);
       tft.setTextColor(text, fill);
-      tft.setTextSize(1);
-      tft.setCursor(x + 6, y + 5);
+      tft.setTextSize(2);
+      tft.setCursor(x + (KEY_W - 12) / 2, y + (KEY_H - 16) / 2);
       kbDrawKeyLabel(c, x, y, upperCase, symbolMode, row, col, len);
       x += KEY_W + KEY_SPACING;
     }
@@ -193,24 +191,29 @@ void drawKeyboardKeys(const char* const* rows, uint8_t rowCount,
   }
 }
 
+int keyboardButtonY() {
+  const int bottom = featureHasTouchNavBar() ? touchNavContentBottomY() : tft.height();
+  return bottom - 44 - 12;
+}
+
 void drawButtons(const OnScreenKeyboardConfig& cfg) {
-  const int btnY = cfg.buttonsY;
+  const int btnY = keyboardButtonY();
 
   tft.setTextColor(KB_BORDER(), KB_SURF());
   tft.setTextSize(1);
   tft.setTextDatum(MC_DATUM);
 
-  tft.fillRoundRect(5, btnY, 70, 25, 4, KB_SURF());
-  tft.drawRoundRect(5, btnY, 70, 25, 4, KB_BORDER());
-  tft.drawString(cfg.backLabel ? cfg.backLabel : "Back", 40, btnY + 12);
+  tft.fillRoundRect(8, btnY, 96, 44, 4, KB_SURF());
+  tft.drawRoundRect(8, btnY, 96, 44, 4, KB_BORDER());
+  drawPanelText(cfg.backLabel ? cfg.backLabel : "Back", 12, btnY, 88, 44, true, 4);
 
-  tft.fillRoundRect(85, btnY, 70, 25, 4, KB_SURF());
-  tft.drawRoundRect(85, btnY, 70, 25, 4, KB_BORDER());
-  tft.drawString(cfg.middleLabel ? cfg.middleLabel : "", 120, btnY + 12);
+  tft.fillRoundRect(112, btnY, 96, 44, 4, KB_SURF());
+  tft.drawRoundRect(112, btnY, 96, 44, 4, KB_BORDER());
+  drawPanelText(cfg.middleLabel ? cfg.middleLabel : "", 116, btnY, 88, 44, true, 4);
 
-  tft.fillRoundRect(165, btnY, 70, 25, 4, KB_SURF());
-  tft.drawRoundRect(165, btnY, 70, 25, 4, KB_BORDER());
-  tft.drawString(cfg.okLabel ? cfg.okLabel : "OK", 200, btnY + 12);
+  tft.fillRoundRect(216, btnY, 96, 44, 4, KB_SURF());
+  tft.drawRoundRect(216, btnY, 96, 44, 4, KB_BORDER());
+  drawPanelText(cfg.okLabel ? cfg.okLabel : "OK", 220, btnY, 88, 44, true, 4);
 
   tft.setTextDatum(TL_DATUM);
 }
@@ -319,8 +322,8 @@ OnScreenKeyboardResult showOnScreenKeyboard(const OnScreenKeyboardConfig& cfg,
 
           tft.fillRect(x, y, KEY_W, KEY_H, KB_BORDER());
           tft.setTextColor(KB_TEXT(), KB_BORDER());
-          tft.setTextSize(1);
-          tft.setCursor(x + 6, y + 5);
+          tft.setTextSize(2);
+          tft.setCursor(x + (KEY_W - 12) / 2, y + (KEY_H - 16) / 2);
           if (useStandard && kbIsModifierKeyAt(row, col, len, c)) {
             kbDrawKeyLabel(c, x, y, upperCase, symbolMode, row, col, len);
           } else if (c == ' ') {
@@ -358,9 +361,9 @@ OnScreenKeyboardResult showOnScreenKeyboard(const OnScreenKeyboardConfig& cfg,
 
     if (hitSomething) continue;
 
-    const int btnY = cfg.buttonsY;
+    const int btnY = keyboardButtonY();
 
-    if (tx >= 5 && tx <= 75 && ty >= btnY && ty <= btnY + 25) {
+    if (tx >= 8 && tx < 104 && ty >= btnY && ty <= btnY + 43) {
       res.cancelled = true;
       res.accepted  = false;
       dismissKeyboardTouch();
@@ -368,7 +371,7 @@ OnScreenKeyboardResult showOnScreenKeyboard(const OnScreenKeyboardConfig& cfg,
       return res;
     }
 
-    if (tx >= 85 && tx <= 155 && ty >= btnY && ty <= btnY + 25) {
+    if (tx >= 112 && tx < 208 && ty >= btnY && ty <= btnY + 43) {
       if (cfg.enableShuffle && cfg.shuffleNames && cfg.shuffleCount > 0) {
         res.text = cfg.shuffleNames[shuffleIndex];
         shuffleIndex = (shuffleIndex + 1) % cfg.shuffleCount;
@@ -382,7 +385,7 @@ OnScreenKeyboardResult showOnScreenKeyboard(const OnScreenKeyboardConfig& cfg,
       continue;
     }
 
-    if (tx >= 165 && tx <= 235 && ty >= btnY && ty <= btnY + 25) {
+    if (tx >= 216 && tx < 312 && ty >= btnY && ty <= btnY + 43) {
       if (cfg.requireNonEmpty && res.text.length() == 0) {
         showEmptyError(cfg);
         continue;
