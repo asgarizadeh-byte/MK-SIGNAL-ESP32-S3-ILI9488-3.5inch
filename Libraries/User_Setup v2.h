@@ -38,7 +38,9 @@
 //#define RPI_DISPLAY_TYPE // 20MHz maximum SPI
 
 // Only define one driver, the other ones must be commented out
-#define ILI9341_DRIVER       // Generic driver for common displays
+#define ILI9488_DRIVER       // Generic driver for common displays
+#define ILI9341_VSCRDEF  0x33
+#define ILI9341_VSCRSADD 0x37
 //#define ILI9341_2_DRIVER     // Alternative ILI9341 driver, see https://github.com/Bodmer/TFT_eSPI/issues/1172
 //#define ST7735_DRIVER      // Define additional parameters below for this display
 //#define ILI9163_DRIVER     // Define additional parameters below for this display
@@ -205,13 +207,13 @@
 // For ESP32 Dev board (only tested with ILI9341 display)
 // The hardware SPI can be mapped to any pins
 
-#define TFT_MISO 37
-#define TFT_MOSI 35
-#define TFT_SCLK 36
+#define TFT_MISO 39
+#define TFT_MOSI 40
+#define TFT_SCLK 41
 #define TFT_CS   17  // Chip select control pin
 #define TFT_DC   16  // Data Command control pin
 //#define TFT_RST   4  // Reset pin (could connect to RST pin)
-#define TFT_RST  0 // Set TFT_RST to -1 if display RESET is connected to ESP32 board RST
+#define TFT_RST  42 // Set TFT_RST to -1 if display RESET is connected to ESP32 board RST
 
 #define TOUCH_CS 18     // Chip select pin (T_CS) of touch screen
 
