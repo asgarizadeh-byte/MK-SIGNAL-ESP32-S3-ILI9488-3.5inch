@@ -1582,7 +1582,7 @@ static constexpr int kDetectorRowHeight = 22;
 static constexpr int DEAUTH_TERM_CAPACITY = 24;
 
 static int deauthVisibleLines() {
-  return min(DEAUTH_TERM_CAPACITY, wifiMaxLinesInZone(45, LINE_HEIGHT));
+  return min(DEAUTH_TERM_CAPACITY, wifiMaxLinesInZone(45, 12));
 }
 
 #define MAX_NETWORKS ESP32DIV_MAX_WIFI_NETWORKS
@@ -1655,7 +1655,7 @@ void displayPrint(String text, uint16_t color, bool extraSpace = false) {
 
   const int bodyBottom = wifiContentBottom();
   for (int i = 0; i < lineIndex; i++) {
-    int yPos = i * LINE_HEIGHT + 45;
+    int yPos = i * 12 + 45;
     if (yPos + LINE_HEIGHT > bodyBottom) {
       break;
     }
