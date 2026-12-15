@@ -408,8 +408,12 @@ static int pagedPageBtnIndex() {
     return pagedFeatureCount() + 1;
 }
 
+static int menuFooterHeight() {
+    return tft.height() >= 400 ? 40 : 28;
+}
+
 static int pagedNavRowY() {
-    return tft.height() - 30;
+    return tft.height() - menuFooterHeight() - 2;
 }
 
 static const char* pagedPageBtnLabel() {
@@ -424,15 +428,11 @@ static void layoutPagedFooterButtons() {
     const int y = pagedNavRowY();
     const int mid = tft.width() / 2;
     s_pagedFooterBtns[0] = {
-        0, (int16_t)y, (int16_t)mid, 28,
+        0, (int16_t)y, (int16_t)mid, (int16_t)menuFooterHeight(),
         "Main Menu", FeatureUI::ButtonStyle::Secondary, false};
     s_pagedFooterBtns[1] = {
-        (int16_t)mid, (int16_t)y, (int16_t)(tft.width() - mid), 28,
+        (int16_t)mid, (int16_t)y, (int16_t)(tft.width() - mid), (int16_t)menuFooterHeight(),
         pagedPageBtnLabel(), FeatureUI::ButtonStyle::Secondary, false};
-}
-
-static int menuFooterHeight() {
-    return 28;
 }
 
 static void drawPagedFooterButtons() {
@@ -444,32 +444,16 @@ static void drawPagedFooterButtons() {
 
     tft.setTextDatum(TL_DATUM);
     tft.setTextFont(2);
-    tft.setTextSize(1);
-    // Font 2 is ~16px; center icon + text on the same midline within the row.
-    const int textH = 16;
+    const int mid = tft.width() / 2;
     const int iconY = y + (rowH - iconSize) / 2;
-    const int textY = y + (rowH - textH) / 2;
-
-    {
-        const uint16_t color = (s_pagedFooterFocus == 0) ? UI_ICON : UI_TEXT;
+    for (int i = 0; i < 2; ++i) {
+        const uint16_t color = s_pagedFooterFocus == i ? UI_ICON : UI_TEXT;
+        const int iconX = i ? tft.width() - 22 : 6;
+        tft.drawBitmap(iconX, iconY, i ? pagedPageBtnIcon() : bitmap_icon_go_back,
+                       iconSize, iconSize, color);
         tft.setTextColor(color, UI_BG);
-        tft.drawBitmap(10, iconY, bitmap_icon_go_back, iconSize, iconSize, color);
-        tft.setCursor(30, textY);
-        tft.print("Main Menu");
-    }
-
-    {
-        const uint16_t color = (s_pagedFooterFocus == 1) ? UI_ICON : UI_TEXT;
-        const char* label = pagedPageBtnLabel();
-        const int gap = 4;
-        const int textW = tft.textWidth(label);
-        // Right-aligned group: [label][gap][icon] — same vertical midline.
-        const int iconX = tft.width() - 10 - iconSize;
-        const int textX = iconX - gap - textW;
-        tft.setTextColor(color, UI_BG);
-        tft.setCursor(textX, textY);
-        tft.print(label);
-        tft.drawBitmap(iconX, iconY, pagedPageBtnIcon(), iconSize, iconSize, color);
+        drawPanelText(i ? pagedPageBtnLabel() : "Main Menu",
+                      i ? mid : 26, y, mid - 26, rowH, true, 4);
     }
 }
 
@@ -601,7 +585,7 @@ static bool s_pcfButtonLastState[8] = {false, false, false, false, false, false,
 #endif
 static FeatureUI::Button s_touchNavBtns[5];
 static const char* s_touchNavLabels[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
-static constexpr int16_t TOUCH_NAV_BAR_H = (FeatureUI::FOOTER_H * 4) / 5;  // 20% shorter than footer
+static constexpr int16_t TOUCH_NAV_BAR_H = FeatureUI::FOOTER_H;
 
 static int touchNavPinForIndex(int idx) {
   switch (idx) {
@@ -1001,22 +985,78 @@ void displayOtherMenuGrid();
 void displayPagedSubmenu();
 
 // Last submenu item ("Back to Main Menu") is pinned to the bottom of the screen.
+static int submenuRowStep() {
+    const int count = max(1, active_submenu_size - 1);
+    const int available = max(1, pagedNavRowY() - 38);
+    const int preferred = tft.height() >= 400 ? 54 : 30;
+    return max(1, min(preferred, available / count));
+}
+
 static int submenuItemY(int index) {
     if (active_submenu_size > 0 && index == active_submenu_size - 1) {
-        return tft.height() - 30;
+        return pagedNavRowY();
     }
-    if (current_menu_index == 2 && other_layer == OTHER_LAYER_GAMES) {
-        return 28 + index * 25;
-    }
-    return 30 + index * 30;
+    return 30 + index * submenuRowStep();
 }
 
-static int submenuItemHeight() {
-    return (current_menu_index == 2 && other_layer == OTHER_LAYER_GAMES) ? 23 : 28;
+static int submenuItemHeight(int index) {
+    if (index == active_submenu_size - 1) return menuFooterHeight();
+    return max(1, submenuRowStep() - 2);
 }
 
-static int submenuItemHeight(int) { return submenuItemHeight(); }
+static void drawAdaptiveMenuText(
+    const String& label,
+    int x, int y, int w, int h,
+    bool centered
+) {
+    if (w < 8 || h < 8) return;
 
+    tft.setTextSize(1);
+
+    uint8_t font = 1;
+
+    if (tft.fontHeight(4) <= h - 4 &&
+        tft.textWidth(label, 4) <= w - 4) {
+        font = 4;
+    } else if (tft.fontHeight(2) <= h - 4 &&
+               tft.textWidth(label, 2) <= w - 4) {
+        font = 2;
+    }
+
+    String visible = label;
+
+    if (tft.textWidth(visible, font) > w - 4) {
+        while (visible.length() > 0 &&
+               tft.textWidth(visible + "...", font) > w - 4) {
+            visible.remove(visible.length() - 1);
+        }
+
+        visible += "...";
+
+        if (tft.textWidth(visible, font) > w - 4)
+            return;
+    }
+
+    tft.setTextFont(font);
+    tft.setTextDatum(centered ? MC_DATUM : ML_DATUM);
+
+    tft.drawString(
+        visible,
+        centered ? x + w / 2 : x,
+        y + h / 2,
+        font
+    );
+
+    tft.setTextDatum(TL_DATUM);
+    tft.setTextFont(2);
+    tft.setTextSize(1);
+}
+static int pagedItemStep() {
+    const int preferred = tft.height() >= 400 ? 54 : 30;
+    const int count = max(1, pagedFeatureCount());
+    return max(1, min(preferred, max(1, pagedNavRowY() - 38) / count));
+}
+static int pagedItemY(int index) { return 30 + index * pagedItemStep(); }
 void displaySubmenu() {
     // A menu is a hard lifecycle boundary.  Stop every asynchronous cue
     // before repainting the idle battery pattern so a feature task cannot
@@ -1051,12 +1091,8 @@ void displaySubmenu() {
             const bool isBack = (i == active_submenu_size - 1);
 
             tft.setTextColor(UI_TEXT, UI_BG);
-            tft.drawBitmap(10, yPos, active_submenu_icons[i], 16, 16, UI_TEXT);
-            tft.setCursor(30, yPos);
-            if (!isBack) {
-                tft.print("| ");
-            }
-            tft.print(active_submenu_items[i]);
+            tft.drawBitmap(10, yPos + (submenuItemHeight(i) - 16) / 2, active_submenu_icons[i], 16, 16, UI_TEXT);
+            drawAdaptiveMenuText(String(isBack ? "" : "| ") + active_submenu_items[i], 30, yPos, tft.width() - 34, submenuItemHeight(i), false);
         }
 
         submenu_initialized = true;
@@ -1070,12 +1106,8 @@ void displaySubmenu() {
 
             tft.fillRect(0, prev_yPos, tft.width(), submenuItemHeight(last_submenu_index), UI_BG);
             tft.setTextColor(UI_TEXT, UI_BG);
-            tft.drawBitmap(10, prev_yPos, active_submenu_icons[last_submenu_index], 16, 16, UI_TEXT);
-            tft.setCursor(30, prev_yPos);
-            if (!prevBack) {
-                tft.print("| ");
-            }
-            tft.print(active_submenu_items[last_submenu_index]);
+            tft.drawBitmap(10, prev_yPos + (submenuItemHeight(last_submenu_index) - 16) / 2, active_submenu_icons[last_submenu_index], 16, 16, UI_TEXT);
+            drawAdaptiveMenuText(String(prevBack ? "" : "| ") + active_submenu_items[last_submenu_index], 30, prev_yPos, tft.width() - 34, submenuItemHeight(last_submenu_index), false);
         }
 
         const int new_yPos = submenuItemY(current_submenu_index);
@@ -1083,21 +1115,14 @@ void displaySubmenu() {
 
         tft.fillRect(0, new_yPos, tft.width(), submenuItemHeight(current_submenu_index), UI_BG);
         tft.setTextColor(UI_ICON, UI_BG);
-        tft.drawBitmap(10, new_yPos, active_submenu_icons[current_submenu_index], 16, 16, UI_ICON);
-        tft.setCursor(30, new_yPos);
-        if (!newBack) {
-            tft.print("| ");
-        }
-        tft.print(active_submenu_items[current_submenu_index]);
+        tft.drawBitmap(10, new_yPos + (submenuItemHeight(current_submenu_index) - 16) / 2, active_submenu_icons[current_submenu_index], 16, 16, UI_ICON);
+        drawAdaptiveMenuText(String(newBack ? "" : "| ") + active_submenu_items[current_submenu_index], 30, new_yPos, tft.width() - 34, submenuItemHeight(current_submenu_index), false);
 
         last_submenu_index = current_submenu_index;
     }
 
     drawStatusBar(currentBatteryVoltage, true);
 }
-
-static int pagedItemStep() { return 30; }
-static int pagedItemY(int index) { return 30 + index * pagedItemStep(); }
 
 void displayPagedSubmenu() {
     menu_initialized = false;
@@ -1112,10 +1137,8 @@ void displayPagedSubmenu() {
         for (int i = 0; i < featureCount; i++) {
             const int yPos = pagedItemY(i);
             tft.setTextColor(UI_TEXT, UI_BG);
-            tft.drawBitmap(10, yPos, active_submenu_icons[i], 16, 16, UI_TEXT);
-            tft.setCursor(30, yPos);
-            tft.print("| ");
-            tft.print(active_submenu_items[i]);
+            tft.drawBitmap(10, yPos + (pagedItemStep() - 16) / 2, active_submenu_icons[i], 16, 16, UI_TEXT);
+            drawAdaptiveMenuText(String("| ") + active_submenu_items[i], 30, yPos, tft.width() - 34, pagedItemStep(), false);
         }
         drawPagedFooterButtons();
         submenu_initialized = true;
@@ -1127,19 +1150,15 @@ void displayPagedSubmenu() {
         if (last_submenu_index >= 0 && last_submenu_index < featureCount) {
             const int prev_yPos = pagedItemY(last_submenu_index);
             tft.setTextColor(UI_TEXT, UI_BG);
-            tft.drawBitmap(10, prev_yPos, active_submenu_icons[last_submenu_index], 16, 16, UI_TEXT);
-            tft.setCursor(30, prev_yPos);
-            tft.print("| ");
-            tft.print(active_submenu_items[last_submenu_index]);
+            tft.drawBitmap(10, prev_yPos + (pagedItemStep() - 16) / 2, active_submenu_icons[last_submenu_index], 16, 16, UI_TEXT);
+            drawAdaptiveMenuText(String("| ") + active_submenu_items[last_submenu_index], 30, prev_yPos, tft.width() - 34, pagedItemStep(), false);
         }
 
         if (current_submenu_index >= 0 && current_submenu_index < featureCount) {
             const int new_yPos = pagedItemY(current_submenu_index);
             tft.setTextColor(UI_ICON, UI_BG);
-            tft.drawBitmap(10, new_yPos, active_submenu_icons[current_submenu_index], 16, 16, UI_ICON);
-            tft.setCursor(30, new_yPos);
-            tft.print("| ");
-            tft.print(active_submenu_items[current_submenu_index]);
+            tft.drawBitmap(10, new_yPos + (pagedItemStep() - 16) / 2, active_submenu_icons[current_submenu_index], 16, 16, UI_ICON);
+            drawAdaptiveMenuText(String("| ") + active_submenu_items[current_submenu_index], 30, new_yPos, tft.width() - 34, pagedItemStep(), false);
             s_pagedFooterFocus = -1;
         } else if (current_submenu_index == pagedBackBtnIndex()) {
             s_pagedFooterFocus = 0;
@@ -1182,11 +1201,7 @@ void displayOtherMenuGrid() {
             tft.drawBitmap(x_position + (TILE_W - 16) / 2, y_position + 18, icons[i], 16, 16, UI_ICON);
 
             tft.setTextColor(UI_TEXT, UI_FG);
-            int textWidth = tft.textWidth(items[i]);
-            int textX = x_position + (100 - textWidth) / 2;
-            int textY = y_position + 30;
-            tft.setCursor(textX, textY);
-            tft.print(items[i]);
+            drawAdaptiveMenuText(items[i], x_position, y_position + 42, TILE_W, TILE_H - 42, true);
         }
 
         other_menu_grid_initialized = true;
@@ -1209,11 +1224,7 @@ void displayOtherMenuGrid() {
                 tft.setTextColor(UI_TEXT, UI_FG);
                 tft.drawBitmap(x_position + (TILE_W - 16) / 2, y_position + 18,
                                icons[last_other_menu_index], 16, 16, UI_ICON);
-                int textWidth = tft.textWidth(items[last_other_menu_index]);
-                int textX = x_position + (100 - textWidth) / 2;
-                int textY = y_position + 30;
-                tft.setCursor(textX, textY);
-                tft.print(items[last_other_menu_index]);
+                drawAdaptiveMenuText(items[last_other_menu_index], x_position, y_position + 42, TILE_W, TILE_H - 42, true);
             }
         }
 
@@ -1227,11 +1238,7 @@ void displayOtherMenuGrid() {
         tft.setTextColor(UI_ICON, UI_FG);
         tft.drawBitmap(x_position + (TILE_W - 16) / 2, y_position + 18, icons[current_submenu_index],
                        16, 16, SELECTED_ICON_COLOR);
-        int textWidth = tft.textWidth(items[current_submenu_index]);
-        int textX = x_position + (100 - textWidth) / 2;
-        int textY = y_position + 30;
-        tft.setCursor(textX, textY);
-        tft.print(items[current_submenu_index]);
+        drawAdaptiveMenuText(items[current_submenu_index], x_position, y_position + 42, TILE_W, TILE_H - 42, true);
 
         last_other_menu_index = current_submenu_index;
     }
@@ -1283,16 +1290,12 @@ const uint16_t icon_colors[NUM_MENU_ITEMS] = {
             int x_position = (column == 0) ? X_OFFSET_LEFT : X_OFFSET_RIGHT;
             int y_position = Y_START + row * Y_SPACING;
 
-            drawArmoredMenuPanel(x_position, y_position, 100, 60, false, false);
-            drawMkMainMenuIcon(main_menu_icons[i], x_position + 50,
-                               y_position + 5, icon_colors[i]);
+            drawArmoredMenuPanel(x_position, y_position, TILE_W, TILE_H, false, false);
+            drawMkMainMenuIcon(main_menu_icons[i], x_position + TILE_W / 2,
+                               y_position + 14, icon_colors[i]);
 
             tft.setTextColor(UI_TEXT, UI_FG);
-            int textWidth = tft.textWidth(menu_items[i]);
-            int textX = x_position + (100 - textWidth) / 2;
-            int textY = y_position + 30;
-            tft.setCursor(textX, textY);
-            tft.print(menu_items[i]);
+            drawAdaptiveMenuText(menu_items[i], x_position, y_position + 42, TILE_W, TILE_H - 42, true);
         }
         menu_initialized = true;
         last_menu_index = -1;
@@ -1309,13 +1312,9 @@ const uint16_t icon_colors[NUM_MENU_ITEMS] = {
                 drawArmoredMenuPanel(x_position, y_position, TILE_W, TILE_H, false, false);
                 tft.setTextColor(UI_TEXT, UI_FG);
                 drawMkMainMenuIcon(main_menu_icons[last_menu_index],
-                                   x_position + 50, y_position + 5,
+                                   x_position + TILE_W / 2, y_position + 14,
                                    icon_colors[last_menu_index]);
-                int textWidth = tft.textWidth(menu_items[last_menu_index]);
-                int textX = x_position + (100 - textWidth) / 2;
-                int textY = y_position + 30;
-                tft.setCursor(textX, textY);
-                tft.print(menu_items[last_menu_index]);
+                drawAdaptiveMenuText(menu_items[last_menu_index], x_position, y_position + 42, TILE_W, TILE_H - 42, true);
             }
         }
 
@@ -1328,13 +1327,9 @@ const uint16_t icon_colors[NUM_MENU_ITEMS] = {
 
         tft.setTextColor(UI_ICON, UI_FG);
         drawMkMainMenuIcon(main_menu_icons[current_menu_index],
-                           x_position + 50, y_position + 5,
+                           x_position + TILE_W / 2, y_position + 14,
                            SELECTED_ICON_COLOR);
-        int textWidth = tft.textWidth(menu_items[current_menu_index]);
-        int textX = x_position + (100 - textWidth) / 2;
-        int textY = y_position + 30;
-        tft.setCursor(textX, textY);
-        tft.print(menu_items[current_menu_index]);
+        drawAdaptiveMenuText(menu_items[current_menu_index], x_position, y_position + 42, TILE_W, TILE_H - 42, true);
 
         last_menu_index = current_menu_index;
     }
@@ -1773,12 +1768,12 @@ void handleWiFiSubmenuButtons() {
 
         const int featureCount = wifiFeatureCount();
         for (int i = 0; i < featureCount; i++) {
-            int yPos = 30 + i * 30;
+            int yPos = pagedItemY(i);
 
             int button_x1 = 10;
             int button_y1 = yPos;
-            int button_x2 = 220;
-            int button_y2 = yPos + 30;
+            int button_x2 = tft.width() - 1;
+            int button_y2 = yPos + pagedItemStep() - 3;
 
             if (x >= button_x1 && x <= button_x2 && y >= button_y1 && y <= button_y2) {
                 current_submenu_index = i;
@@ -2546,12 +2541,12 @@ void handleBluetoothSubmenuButtons() {
 
         const int featureCount = bluetoothFeatureCount();
         for (int i = 0; i < featureCount; i++) {
-            int yPos = 30 + i * 30;
+            int yPos = pagedItemY(i);
 
             int button_x1 = 10;
             int button_y1 = yPos;
-            int button_x2 = 220;
-            int button_y2 = yPos + 30;
+            int button_x2 = tft.width() - 1;
+            int button_y2 = yPos + pagedItemStep() - 3;
 
             if (x >= button_x1 && x <= button_x2 && y >= button_y1 && y <= button_y2) {
                 current_submenu_index = i;
@@ -3096,8 +3091,8 @@ void handleNRFSubmenuButtons() {
 
             int button_x1 = 10;
             int button_y1 = yPos;
-            int button_x2 = 220;
-            int button_y2 = yPos + 28;
+            int button_x2 = tft.width() - 1;
+            int button_y2 = yPos + submenuItemHeight(i) - 1;
 
             if (x >= button_x1 && x <= button_x2 && y >= button_y1 && y <= button_y2) {
                 current_submenu_index = i;
@@ -3513,8 +3508,8 @@ static void handleSubGHzSubmenuButtonsLegacy() {
 
             int button_x1 = 10;
             int button_y1 = yPos;
-            int button_x2 = 220;
-            int button_y2 = yPos + 28;
+            int button_x2 = tft.width() - 1;
+            int button_y2 = yPos + submenuItemHeight(i) - 1;
 
             if (x >= button_x1 && x <= button_x2 && y >= button_y1 && y <= button_y2) {
                 current_submenu_index = i;
@@ -3795,7 +3790,7 @@ void handleSubGHzSubmenuButtons() {
         if (!readMenuTouchXY(x, y)) return;
         for (int i = 0; i < active_submenu_size; ++i) {
             const int yPos = submenuItemY(i);
-            if (x >= 10 && x <= 220 && y >= yPos && y <= yPos + 28) {
+            if (x >= 10 && x < tft.width() && y >= yPos && y <= yPos + submenuItemHeight(i) - 1) {
                 current_submenu_index = i;
                 last_interaction_time = millis();
                 // Paint the touched item with the current accent before
@@ -3933,8 +3928,8 @@ void handleToolsSubmenuButtons() {
 
             int button_x1 = 10;
             int button_y1 = yPos;
-            int button_x2 = 220;
-            int button_y2 = yPos + 28;
+            int button_x2 = tft.width() - 1;
+            int button_y2 = yPos + submenuItemHeight(i) - 1;
 
             if (x >= button_x1 && x <= button_x2 && y >= button_y1 && y <= button_y2) {
                 current_submenu_index = i;
@@ -4542,8 +4537,8 @@ void handleOtherSubmenuButtons() {
                 int y_position = Y_START + row * Y_SPACING;
                 int button_x1 = x_position;
                 int button_y1 = y_position;
-                int button_x2 = x_position + 100;
-                int button_y2 = y_position + 60;
+                int button_x2 = x_position + TILE_W - 1;
+                int button_y2 = y_position + TILE_H - 1;
                 if (x >= button_x1 && x <= button_x2 && y >= button_y1 && y <= button_y2) {
                     touched_slot = i;
                     break;
@@ -4555,8 +4550,8 @@ void handleOtherSubmenuButtons() {
 
                 int button_x1 = 10;
                 int button_y1 = yPos;
-                int button_x2 = 220;
-                int button_y2 = yPos + submenuItemHeight();
+                int button_x2 = tft.width() - 1;
+                int button_y2 = yPos + submenuItemHeight(i) - 1;
 
                 if (x >= button_x1 && x <= button_x2 && y >= button_y1 && y <= button_y2) {
                     touched_slot = i;
@@ -4996,8 +4991,8 @@ void handleButtons() {
 
                 int button_x1 = x_position;
                 int button_y1 = y_position;
-                int button_x2 = x_position + 100;
-                int button_y2 = y_position + 60;
+                int button_x2 = x_position + TILE_W - 1;
+                int button_y2 = y_position + TILE_H - 1;
 
                 if (x >= button_x1 && x <= button_x2 && y >= button_y1 && y <= button_y2) {
                     current_menu_index = i;

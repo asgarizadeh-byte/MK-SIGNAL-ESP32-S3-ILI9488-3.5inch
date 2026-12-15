@@ -330,7 +330,7 @@ static void irEnsurePlotLayout() {
   s_irPlot.graphTop = kIrGraphTop;
   s_irPlot.axisX = kIrGraphMarginX;
   s_irPlot.plotRight = screenW - kIrGraphMarginX;
-  s_irPlot.plotTop = s_irPlot.graphTop + 12;
+  s_irPlot.plotTop = s_irPlot.graphTop + 22;
   s_irPlot.plotBottom = irContentBottom() - 13;
   s_irPlot.plotHeight = s_irPlot.plotBottom - s_irPlot.plotTop;
   s_irPlot.plotWidth = s_irPlot.plotRight - s_irPlot.axisX;
@@ -387,8 +387,7 @@ static void irRedrawActivityLog() {
     const int yPos = kIrLogStartY + row * kIrLineHeight;
     tft.setTextSize(1);
     tft.setTextColor(s_irLogColor[bufIndex], TFT_BLACK);
-    tft.setCursor(8, yPos);
-    tft.print(s_irLogBuffer[bufIndex]);
+    drawPanelText(s_irLogBuffer[bufIndex], 8, yPos, tft.width() - 16, kIrLineHeight);
   }
 }
 
@@ -417,8 +416,7 @@ static void irDrawStatusLine(int line, const String& text, uint16_t color) {
   tft.fillRect(8, y, tft.width() - 16, kIrLineHeight, TFT_BLACK);
   tft.setTextSize(1);
   tft.setTextColor(color, TFT_BLACK);
-  tft.setCursor(8, y);
-  tft.print(fitted);
+  drawPanelText(fitted, 8, y, tft.width() - 16, kIrLineHeight);
 }
 
 static void irDrawStatusLineIfChanged(int line, const String& text, uint16_t color) {
@@ -589,13 +587,13 @@ static void redrawScopePlotOnly() {
   const int highY = py0 + 8;
   const int lowY  = py0 + ph - 9;
 
-  for (int x = 0; x < pw && x < 240; x++) {
-    uint16_t idx = (uint16_t)((s_scopePos + x) % 240);
+  for (int x = 0; x < pw; x++) {
+    uint16_t idx = (uint16_t)((s_scopePos + x * 240 / pw) % 240);
     bool levelHigh = (s_scope[idx] != 0);
     int y = levelHigh ? highY : lowY;
     tft.drawPixel(px0 + x, y, levelHigh ? UI_WARN : UI_OK);
     if (x > 0) {
-      uint16_t pidx = (uint16_t)((s_scopePos + x - 1) % 240);
+      uint16_t pidx = (uint16_t)((s_scopePos + (x - 1) * 240 / pw) % 240);
       bool prevHigh = (s_scope[pidx] != 0);
       int py = prevHigh ? highY : lowY;
       if (py != y) {
@@ -1593,7 +1591,8 @@ static void ensurePageCache() {
 static void drawHeaderLine() {
   tft.fillRect(LIST_X, HEADER_Y, LIST_W, HEADER_H, FEATURE_BG);
   tft.setTextColor(UI_ICON, FEATURE_BG);
-  tft.printf("Profile %d/%d", (int)currentIndex + 1, (int)irTotal);
+  drawPanelText(String("Profile ") + String((int)currentIndex + 1) + "/" + String((int)irTotal),
+                LIST_X, HEADER_Y, LIST_W, HEADER_H, false, 4);
 }
 
 static void drawRow(uint16_t pageStart, uint8_t row) {
@@ -1616,8 +1615,7 @@ static void drawRow(uint16_t pageStart, uint8_t row) {
     nameBuf[16] = '\0';
     String nm = String(nameBuf);
     if (nm.length() == 0) nm = baseName(irFiles[idx]);
-    if (nm.length() > 10) nm = nm.substring(0, 10);
-    tft.print(nm);
+
 
     decode_type_t dt = (decode_type_t)cachedPage[row].decodeType;
     String ty = String(typeToString(dt));
@@ -1654,10 +1652,8 @@ static void drawDetails() {
   if (!selectedValid) loadSelected(&err);
   tft.setTextColor(UI_TEXT, FEATURE_BG);
   if (!selectedValid) {
-    tft.setCursor(DETAIL_LABEL_X, dy);
-    tft.print("Read failed:");
-    tft.setCursor(DETAIL_VALUE_X, dy);
-    tft.print(err);
+    drawPanelText("Read failed:", DETAIL_LABEL_X, dy, LIST_W, DETAIL_LINE_H);
+    drawPanelText(err, DETAIL_LABEL_X, dy + DETAIL_LINE_STEP, LIST_W, DETAIL_LINE_H);
     return;
   }
 
@@ -1666,7 +1662,7 @@ static void drawDetails() {
   tft.setCursor(DETAIL_LABEL_X, dy);
   tft.print("Type:");
   tft.setCursor(DETAIL_VALUE_X, dy);
-  tft.print(String(typeToString(dt)));
+  drawPanelText(String(typeToString(dt)), DETAIL_VALUE_X, dy, DETAIL_COL2_LABEL_X - DETAIL_VALUE_X - 4, DETAIL_LINE_H);
   tft.setCursor(DETAIL_COL2_LABEL_X, dy);
   tft.print("kHz:");
   tft.setCursor(DETAIL_COL2_VALUE_X, dy);
@@ -1691,14 +1687,14 @@ static void drawDetails() {
   tft.setCursor(DETAIL_LABEL_X, dy + (DETAIL_LINE_STEP * 3));
   tft.print("SRC:");
   tft.setCursor(DETAIL_VALUE_X, dy + (DETAIL_LINE_STEP * 3));
-  tft.print(baseName(selectedPath));
+  drawPanelText(baseName(selectedPath), DETAIL_VALUE_X, dy + DETAIL_LINE_STEP * 3, TFT_WIDTH - DETAIL_VALUE_X - 10, DETAIL_LINE_H);
+  tft.setTextFont(1);
 
   if (deleteArmed && (int32_t)(millis() - deleteArmUntilMs) < 0) {
     int hintY = dy + (DETAIL_LINE_STEP * 4);
-    if (hintY >= profileBottomY() - 12) hintY = profileBottomY() - 12;
-    tft.setCursor(DETAIL_LABEL_X, hintY);
+    if (hintY > profileBottomY() - 20) hintY = profileBottomY() - 20;
     tft.setTextColor(UI_WARN, FEATURE_BG);
-    tft.print("Press Delete again to confirm");
+    drawPanelText("Press Delete again to confirm", DETAIL_LABEL_X, hintY, LIST_W, 20);
   }
 }
 
@@ -1771,9 +1767,9 @@ static void updateDisplay() {
 
   drawHeaderLine();
   if (irTotal == 0) {
-    tft.setCursor(LIST_X, HEADER_Y + DETAIL_LINE_H);
+
     tft.setTextColor(UI_TEXT, FEATURE_BG);
-    tft.print(sdLastErr.length() ? sdLastErr : "No profiles on SD.");
+    drawPanelText(sdLastErr.length() ? sdLastErr : "No profiles on SD.", LIST_X, LIST_Y + 6, LIST_W, 32, true, 4);
     return;
   }
   drawListPage(pageStartForIndex(currentIndex));
@@ -1839,10 +1835,9 @@ static void deleteProfile(uint16_t idx) {
   if (!SD.remove(path)) {
     irClearContentFrom(40, FEATURE_BG);
     tft.setTextColor(UI_WARN, FEATURE_BG);
-    tft.print("Delete FAILED");
-    tft.setCursor(10, 45 + yshift);
+    drawPanelText("Delete FAILED", LIST_X, 54, LIST_W, 32, true, 4);
     tft.setTextColor(UI_TEXT, FEATURE_BG);
-    tft.print(baseName(path));
+    drawPanelText(baseName(path), LIST_X, 94, LIST_W, 24, true);
     delay(1200);
     updateDisplay();
     return;
@@ -1859,7 +1854,7 @@ static void deleteProfile(uint16_t idx) {
 static void runUI() {
 
   static const int ICON_NUM = 4;
-  static int iconX[ICON_NUM] = {130, 170, 210, 10};
+  static int iconX[ICON_NUM] = {TFT_WIDTH - 114, TFT_WIDTH - 74, TFT_WIDTH - 34, 10};
   static int iconY = 20;
 
   static const unsigned char* icons[ICON_NUM] = {
@@ -2033,7 +2028,7 @@ void loop() {
   } else {
     tft.setCursor(10, 50 + yshift);
     tft.setTextColor(UI_TEXT, FEATURE_BG);
-    tft.print(sdLastErr.length() ? sdLastErr : "No profiles on SD.");
+    drawPanelText(sdLastErr.length() ? sdLastErr : "No profiles on SD.", LIST_X, LIST_Y + 6, LIST_W, 32, true, 4);
   }
 
   prevUp = prevPressed;
@@ -2182,12 +2177,23 @@ static void drawKeyButton(KeyId k, bool pressed = false) {
   tft.fillRoundRect(b.x, b.y, b.w, b.h, 6, fill);
   tft.drawRoundRect(b.x, b.y, b.w, b.h, 6, edge);
 
+  if (k == Ok) {
+    tft.setTextColor(disabled ? UI_DIM_TEXT : UI_ICON, fill);
+    drawPanelText(keyLabel(k), b.x + 2, b.y, b.w - 4, b.h, true, 4);
+    return;
+  }
   const unsigned char* ico = keyIcon(k);
   if (ico) {
     const int iconSize = 16;
     const int ix = b.x + (b.w - iconSize) / 2;
-    const int iy = b.y + (b.h - iconSize) / 2;
+    const bool caption = k == Power || k == Mute || k == Back ||
+                         k == VolUp || k == VolDn || k == ChUp || k == ChDn;
+    const int iy = b.y + (b.h - iconSize - (caption ? 18 : 0)) / 2;
     tft.drawBitmap(ix, iy, ico, iconSize, iconSize, disabled ? UI_DIM_TEXT : UI_ICON);
+    if (caption) {
+      tft.setTextColor(disabled ? UI_DIM_TEXT : UI_TEXT, fill);
+      drawPanelText(keyLabel(k), b.x + 3, iy + 18, b.w - 6, 16, true);
+    }
   }
 }
 
@@ -2639,7 +2645,7 @@ static void drawInfoPanel() {
   if (s_profiles.empty()) {
     tft.setTextColor(UI_WARN, FEATURE_BG);
     tft.setCursor(kPadX, kInfoTextY);
-    tft.print(shortStatusLine(s_lastErr.length() ? s_lastErr : "No profiles", 32));
+    drawPanelText(s_lastErr.length() ? s_lastErr : "No profiles", kPadX, kInfoTextY, kListW, kDetailLineH);
     return;
   }
 
@@ -2657,7 +2663,7 @@ static void drawInfoPanel() {
   tft.print("Idx:");
   tft.setTextColor(UI_TEXT, FEATURE_BG);
   tft.setCursor(kDetailCol2ValueX, kInfoTextY);
-  tft.printf("%d/%d", s_profileIdx + 1, (int)s_profiles.size());
+  drawPanelText(String(s_profileIdx + 1) + "/" + String((int)s_profiles.size()), kDetailCol2ValueX, kInfoTextY, TFT_WIDTH - kDetailCol2ValueX - 8, kDetailLineH);
 
   tft.setTextColor(UI_DIM_TEXT, FEATURE_BG);
   tft.setCursor(kPadX, kInfoTextY + kDetailLineStep);
@@ -2796,8 +2802,8 @@ static void drawListRow(int y, const String& left, const String& right, bool sel
   tft.fillRect(kPadX, y, kListW, LIST_ROW_H - 1, bg);
   tft.setTextFont(2);
   tft.setTextColor(fg, bg);
-  tft.setCursor(kPadX, y + 4);
-  tft.print(truncateWithEllipsis(left, kListW - 4));
+  tft.setCursor(kPadX, y + (LIST_ROW_H - 16) / 2);
+  tft.print(truncateWithEllipsis(left, kListW - 4 - tft.textWidth(right, 2)));
   if (right.length()) {
     int tw = tft.textWidth(right, 2);
     tft.setCursor(kPadX + kListW - tw, y + (LIST_ROW_H - 16) / 2);
@@ -2913,8 +2919,8 @@ static void layoutKeyButtons() {
   s_keyBtns[(int)ChUp]  = {(int16_t)chX,(int16_t)rockerY,(int16_t)rockerW,(int16_t)(rockerH/2 - 2),keyLabel(ChUp),FeatureUI::ButtonStyle::Secondary,true};
   s_keyBtns[(int)ChDn]  = {(int16_t)chX,(int16_t)(rockerY + rockerH/2 + 2),(int16_t)rockerW,(int16_t)(rockerH/2 - 2),keyLabel(ChDn),FeatureUI::ButtonStyle::Secondary,true};
 
-  const int unit = 28;
-  const int okSize = 38;
+  const int unit = 48;
+  const int okSize = 52;
   const int okX = dpadX + (dpadSize - okSize) / 2;
   const int okY = dpadY + (dpadSize - okSize) / 2;
   s_keyBtns[(int)Ok]    = {(int16_t)okX,(int16_t)okY,(int16_t)okSize,(int16_t)okSize,keyLabel(Ok),FeatureUI::ButtonStyle::Secondary,true};

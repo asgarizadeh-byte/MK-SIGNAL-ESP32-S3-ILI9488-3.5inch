@@ -108,7 +108,7 @@ static int animationState = 0;
 static int activeIcon = -1;
 
 static const int ICON_NUM = 2;
-static int iconX[ICON_NUM] = {210, 10};
+static int iconX[ICON_NUM] = {TFT_WIDTH - 34, 10};
 static int iconY = 20;
 
 static const unsigned char* icons[ICON_NUM] = {

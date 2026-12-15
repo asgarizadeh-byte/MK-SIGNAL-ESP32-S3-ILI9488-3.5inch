@@ -793,7 +793,7 @@ void drawLegendStripGx(Gfx& g, const int PW, int y) {
     g.drawRect(x, y + 4, 7, 7, UI_LINE);
     g.setTextColor(UI_DIM_TEXT, FEATURE_BG);
     g.drawString(items[i].name, x + 9, y);
-    x += 36;
+    x += 46;
     if (x > PW - 50) {
       break;
     }
@@ -1131,8 +1131,8 @@ void renderPanelGx(Gfx& g) {
   }
 
   if (viewMode == ViewMode::SkyOnly) {
-    skyCy = 139;
-    skyR = 74;
+    skyCy = 234;
+    skyR = 122;
     g.setTextDatum(TL_DATUM);
     g.setTextFont(2);
     g.setTextSize(1);
@@ -1217,7 +1217,7 @@ void renderPanelGx(Gfx& g) {
       g.drawString("Waiting for position / GGA", kUiPad, kBodyTop - 3);
     }
 
-    skyCy = 151;
+    skyCy = 239;
     skyR = kSkyRDefault;
 
     drawSkyPlotGx(g, PW / 2, skyCy, skyR);

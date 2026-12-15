@@ -4147,14 +4147,12 @@ static void drawRow() {
   tft.setTextDatum(TL_DATUM);
   tft.setTextColor(UI_TEXT, UI_FG);
   tft.setTextFont(2);
-  tft.setCursor(r.x + 12, r.y + 11);
-  tft.print("NRF Radios");
+  drawPanelText("NRF Radios", r.x + 12, r.y, r.w - 94, r.h, false, 4);
 
   tft.setTextDatum(MR_DATUM);
   tft.setTextColor(UI_ICON, UI_FG);
   tft.setTextFont(2);
-  tft.drawString(s.activeNrfCount == 2u ? "2" : "ALL",
-                 r.x + r.w - 14, r.y + r.h / 2, 2);
+  drawPanelText(s.activeNrfCount == 2u ? "2" : "ALL", r.x + r.w - 78, r.y, 72, r.h, true, 4);
   tft.setTextDatum(TL_DATUM);
 }
 
@@ -4162,13 +4160,10 @@ static void drawInfo() {
   const int y = kRowY + kRowH + 16;
   tft.fillRect(0, y, tft.width(), 100, UI_BG);
   tft.setTextColor(UI_DIM_TEXT, UI_BG);
-  tft.setCursor(12, y + 3);
-  tft.print("2: always use NRF1 + NRF2");
-  tft.setCursor(12, y + 18);
-  tft.print("ALL: use every available NRF");
+  drawPanelText("2: always use NRF1 + NRF2", 12, y, TFT_WIDTH - 24, 24);
+  drawPanelText("ALL: use every available NRF", 12, y + 28, TFT_WIDTH - 24, 24);
   tft.setTextColor(UI_OK, UI_BG);
-  tft.setCursor(12, y + 42);
-  tft.print(s_status);
+  drawPanelText(s_status, 12, y + 62, TFT_WIDTH - 24, 32, true, 4);
 }
 
 static void drawAll() {
@@ -4177,8 +4172,7 @@ static void drawAll() {
   tft.setTextDatum(TL_DATUM);
   tft.setTextFont(2);
   tft.setTextColor(UI_TEXT, UI_BG);
-  tft.setCursor(10, 27);
-  tft.print("NRF Tuning");
+  drawPanelText("NRF Tuning", 10, 24, TFT_WIDTH - 20, 32, false, 4);
   drawRow();
   drawInfo();
   setTouchNavLabels("Exit", nullptr, "Toggle", nullptr, "Toggle");
@@ -4251,16 +4245,28 @@ using FeatureUI::ButtonStyle;
 
 static constexpr uint16_t COL_BG   = FEATURE_BG;
 static constexpr int STATUS_BAR_H = 20;
-static constexpr int HEADER_H = 54;
+static constexpr int HEADER_H = 68;
 
-static String ellipsize(const String& s, int maxW, uint8_t font) {
+static String ellipsize(const String& s, int maxW, uint8_t font, String suffix = "") {
   if (tft.textWidth(s, font) <= maxW) return s;
-  String out = s;
-  while (out.length() > 0 && tft.textWidth(out + "...", font) > maxW) {
-    out.remove(out.length() - 1);
+  if (tft.textWidth("..." + suffix, font) > maxW / 2) suffix = "";
+  String out = s.substring(0, s.length() - suffix.length());
+  while (out.length() && tft.textWidth(out + "..." + suffix, font) > maxW) {
+    int pos = out.length() - 1;
+    while (pos && ((uint8_t)out[pos] & 0xC0) == 0x80) --pos;
+    out.remove(pos);
   }
-  return out + "...";
+  return out + "..." + suffix;
 }
+
+static void drawSdName(const String& name, int x, int y, int w, int h, bool center) {
+  const int dot = name.lastIndexOf('.');
+  String suffix;
+  if (name.endsWith("/")) suffix = "/";
+  else if (dot > 0) suffix = name.substring(dot);
+  drawPanelText(ellipsize(name, w, 2, suffix), x, y, w, h, center, 4);
+}
+
 
 struct Entry {
   String name;
@@ -4485,7 +4491,7 @@ static void clampSel() {
 static void listLayout(int& top, int& bottom, int& rowH, int& maxVisible) {
   top = STATUS_BAR_H + HEADER_H + 6;
   bottom = sdFmContentBottom();
-  rowH = 22;
+  rowH = 36;
   maxVisible = max(1, (bottom - top) / rowH);
 }
 
@@ -4602,7 +4608,7 @@ static void drawHeader(const char* title) {
 
   tft.setTextFont(2);
   tft.setTextColor(UI_TEXT, FEATURE_BG);
-  String pathLine = ellipsize(cwd, w - 16, 1);
+  String pathLine = ellipsize(cwd, w - 16, 2);
   tft.setCursor(8, y0 + 24);
   tft.print(pathLine);
 
@@ -4633,10 +4639,6 @@ static void drawHeaderSelCounter() {
   tft.print(right);
 }
 
-static void drawSdName(const String& name, int x, int y, int w, int h, bool center) {
-  drawPanelText(ellipsize(name, w, 2), x, y, w, h, center, 4);
-}
-
 static void drawListRow(int idx, int y, int rowH, bool selected) {
   const int x = 8;
   const int w = tft.width() - 16;
@@ -4650,9 +4652,7 @@ static void drawListRow(int idx, int y, int rowH, bool selected) {
   tft.setTextColor(fg, bg);
   String label = entries[idx].name;
   if (entries[idx].isDir && !entries[idx].isUp) label = label + "/";
-  label = ellipsize(label, w - 80, 1);
-  tft.setCursor(x + 4, y + 6);
-  tft.print(label);
+
 
   String right = entries[idx].isDir ? "DIR" : "";
   if (!entries[idx].isDir && !entries[idx].isUp) {
@@ -4661,11 +4661,10 @@ static void drawListRow(int idx, int y, int rowH, bool selected) {
     snprintf(sbuf, sizeof(sbuf), "%lukB", (unsigned long)kb);
     right = sbuf;
   }
-  if (right.length()) {
-    int tw = tft.textWidth(right, 1);
-    tft.setCursor(x + w - tw - 6, y + 6);
-    tft.print(right);
-  }
+  const int rightW = tft.textWidth(right, 2);
+  const int rightX = x + w - rightW - 6;
+  drawSdName(label, x + 4, y, rightX - x - 12, rowH - 1, false);
+  if (rightW > 0) drawPanelText(right, rightX, y, rightW, rowH - 1);
 }
 
 static void drawListScrollbar(int top, int bottom, int start, int maxVisible) {
@@ -4833,10 +4832,9 @@ static void drawInfoPage() {
   tft.setTextColor(UI_TEXT, COL_BG);
   tft.setCursor(8, top + 10);
   tft.print("Name:");
-  tft.setCursor(70, top + 10);
-  tft.print(e.name);
+  drawSdName(e.name, 8, top + 30, tft.width() - 16, 34, false);
 
-  tft.setCursor(8, top + 34);
+  tft.setCursor(8, top + 76);
   tft.print("Type:");
   tft.setCursor(70, top + 76);
   tft.print(e.isDir ? "Folder" : "File");

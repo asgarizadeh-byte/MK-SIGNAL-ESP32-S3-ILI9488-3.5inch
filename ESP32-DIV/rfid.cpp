@@ -885,8 +885,7 @@ static void rfidRedrawActivityLog() {
     const int yPos = kRfidLogStartY + row * kRfidLineHeight;
     tft.setTextSize(1);
     tft.setTextColor(s_rfidLogColor[bufIndex], TFT_BLACK);
-    tft.setCursor(kRfidLogTextX, yPos);
-    tft.print(rfidFitLogText(s_rfidLogBuffer[bufIndex]));
+    drawPanelText(s_rfidLogBuffer[bufIndex], kRfidLogTextX, yPos, kRfidLogTextW, kRfidLineHeight);
   }
 }
 
@@ -951,8 +950,7 @@ static void rfidDrawStatusLine(int line, const String& text, uint16_t color) {
   tft.fillRect(8, y, TFT_WIDTH - 16, kRfidLineHeight, TFT_BLACK);
   tft.setTextSize(1);
   tft.setTextColor(color, TFT_BLACK);
-  tft.setCursor(8, y);
-  tft.print(fitted);
+  drawPanelText(fitted, 8, y, tft.width() - 16, kRfidLineHeight);
 }
 
 static void rfidDrawStatusLineIfChanged(int line, const String& text, uint16_t color) {
@@ -1447,7 +1445,7 @@ static void rfidLayoutFull(const char* title, const char* subtitleOrNull, const 
       }
       tft.setCursor(innerX, boxY + kRfidBoxHeaderH + 2);
       tft.print(sub);
-      tagTop = boxY + kRfidBoxHeaderH + 16;
+      tagTop = boxY + kRfidBoxHeaderH + 22;
       bodyTop = tagTop + RF_TAG_H + RF_TAG_GAP;
     }
     const char* tag = (primaryStyle == FeatureUI::ButtonStyle::Danger) ? "CAUTION" : "DETAILS";

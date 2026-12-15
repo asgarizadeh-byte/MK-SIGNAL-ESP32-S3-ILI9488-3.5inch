@@ -2546,8 +2546,7 @@ static void replayDrawValueCell(int x, int y, int w, int h, const String& text, 
   tft.fillRect(x, y, w, clipH, TFT_BLACK);
   tft.setTextSize(1);
   tft.setTextColor(color, TFT_BLACK);
-  tft.setCursor(x, y);
-  tft.print(text);
+  drawPanelText(text, x, y, w, clipH);
 }
 
 static void replayDrawStaticChrome() {
@@ -2564,18 +2563,12 @@ static void replayDrawStaticChrome() {
 
   tft.setTextSize(1);
   tft.setTextColor(UI_TEXT, TFT_BLACK);
-  tft.setCursor(5, 20 + yshift);
-  tft.print("Freq:");
-  tft.setCursor(5, 35 + yshift);
-  tft.print("Bit:");
-  tft.setCursor(130, 35 + yshift);
-  tft.print("RSSI:");
-  tft.setCursor(130, 20 + yshift);
-  tft.print("Ptc:");
-  tft.setCursor(5, 50 + yshift);
-  tft.print("Data:");
-  tft.setCursor(145, 50 + yshift);
-  tft.print("RX:");
+  drawPanelText("Freq:", 6, 44, 48, 20);
+  drawPanelText("Bit:", 6, 66, 48, 20);
+  drawPanelText("RSSI:", 170, 66, 49, 20);
+  drawPanelText("Ptc:", 170, 44, 49, 20);
+  drawPanelText("Data:", 6, 88, 48, 20);
+  drawPanelText("RX:", 170, 88, 49, 20);
 
   s_replayStaticDrawn = true;
 }
@@ -2677,25 +2670,25 @@ void updateDisplay() {
     const bool calibrationTickChanged =
         s_replayDisp.calibrationSeconds != calibrationSeconds;
     if (fullRedraw || s_replayDisp.freqIndex != currentFrequencyIndex) {
-      replayDrawValueCell(50, 20 + yshift, 72, kReplayValueLineH, freqBuf, UI_WARN);
+      replayDrawValueCell(55, 44, 112, kReplayValueLineH, freqBuf, UI_WARN);
       s_replayDisp.freqIndex = currentFrequencyIndex;
     }
     if (fullRedraw || s_replayDisp.modeState != modeState) {
-      replayDrawValueCell(207, 20 + yshift, 31, kReplayValueLineH, modeBuf, UI_WARN);
+      replayDrawValueCell(270, 44, 47, kReplayValueLineH, modeBuf, UI_WARN);
       s_replayDisp.modeState = modeState;
     }
     if (fullRedraw || s_replayDisp.bitLength != receivedBitLength ||
         s_replayDisp.captureState != captureState) {
-      replayDrawValueCell(50, 35 + yshift, 40, kReplayValueLineH, bitBuf, UI_WARN);
+      replayDrawValueCell(55, 66, 112, kReplayValueLineH, bitBuf, UI_WARN);
       s_replayDisp.bitLength = receivedBitLength;
     }
     if (fullRedraw || s_replayDisp.rssi != rssi) {
-      replayDrawValueCell(170, 35 + yshift, 48, kReplayValueLineH, rssiBuf, UI_WARN);
+      replayDrawValueCell(220, 66, 96, kReplayValueLineH, rssiBuf, UI_WARN);
       s_replayDisp.rssi = rssi;
     }
     if (fullRedraw || s_replayDisp.protocol != receivedProtocol ||
         s_replayDisp.captureState != captureState) {
-      replayDrawValueCell(170, 20 + yshift, 40, kReplayValueLineH, ptcBuf, UI_WARN);
+      replayDrawValueCell(220, 44, 48, kReplayValueLineH, ptcBuf, UI_WARN);
       s_replayDisp.protocol = receivedProtocol;
     }
     if (fullRedraw || s_replayDisp.value != receivedValue ||
@@ -2705,7 +2698,7 @@ void updateDisplay() {
         s_replayDisp.signalThreshold != s_replaySignalThreshold ||
         s_replayDisp.activityPeak != s_replayActivityPeakRssi ||
         s_replayDisp.captureState != captureState) {
-      replayDrawValueCell(50, 50 + yshift, 90, kReplayValueLineH, valBuf, UI_WARN);
+      replayDrawValueCell(55, 88, 112, kReplayValueLineH, valBuf, UI_WARN);
       s_replayDisp.value = receivedValue;
       s_replayDisp.rawCount = lastRawCandidateCount;
       s_replayDisp.rawRepeats = pendingRawRepeats;
@@ -2719,7 +2712,7 @@ void updateDisplay() {
                                   : (captureState == 6 ? TFT_ORANGE
                                   : (captureState == 4 ? TFT_ORANGE
                                   : (captureState == 5 ? TFT_CYAN : TFT_RED)));
-      replayDrawValueCell(165, 50 + yshift, 70, kReplayValueLineH,
+      replayDrawValueCell(220, 88, 96, kReplayValueLineH,
                           captureBuf, stateColor);
       s_replayDisp.captureState = captureState;
     }
@@ -2837,8 +2830,8 @@ void sendSignal() {
 }
 
 void do_sampling() {
-  constexpr unsigned int kGraphYOffset = 87;
-  const int plotY = (int)epochSUB + (int)kGraphYOffset;
+  const int graphTop = kReplayStatusLineY + 3;
+  const int plotY = graphTop + (int)epochSUB * (subghzContentBottom() - graphTop) / tft.width();
   if (plotY >= subghzContentBottom()) {
     return;
   }
@@ -2876,8 +2869,8 @@ for (int i = 0; i < samplesSUB; i++) {
   FFTSUB.Compute(vRealSUB, vImagSUB, samplesSUB, FFT_FORWARD);
   FFTSUB.ComplexToMagnitude(vRealSUB, vImagSUB, samplesSUB);
 
-unsigned int left_x = 120;
-unsigned int graph_y_offset = kGraphYOffset;
+const int left_x = tft.width() / 2;
+
 int max_k = 0;
 
 for (int j = 0; j < samplesSUB >> 1; j++) {
@@ -2899,8 +2892,8 @@ for (int j = 0; j < samplesSUB >> 1; j++) {
     if (k > 127) k = 127;
 
     unsigned int color = red[k] << 11 | green[k] << 5 | blue[k];
-    unsigned int mirrored_x = left_x - j;
-    tft.drawPixel(mirrored_x, epochSUB + graph_y_offset, color);
+    unsigned int mirrored_x = left_x - 1 - j;
+    tft.drawPixel(mirrored_x, plotY, color);
 }
 
   double tattenuation = max_k / 127.0;
@@ -2999,12 +2992,13 @@ void loadProfileCount() {
 
 void runUI() {
 
+    #undef STATUS_BAR_Y_OFFSET
     #define STATUS_BAR_Y_OFFSET 20
     #define STATUS_BAR_HEIGHT 20
     #define ICON_SIZE 16
     #define ICON_NUM 6
 
-    static int iconX[ICON_NUM] = {90, 130, 170, 210, 50, 10};
+    static int iconX[ICON_NUM] = {TFT_WIDTH - 154, TFT_WIDTH - 114, TFT_WIDTH - 74, TFT_WIDTH - 34, TFT_WIDTH - 194, 10};
     static int iconY = STATUS_BAR_Y_OFFSET;
 
     static const unsigned char* icons[ICON_NUM] = {
@@ -3709,8 +3703,8 @@ static void drawHeaderLine() {
   const int hy = PROFILE_HEADER_Y;
   tft.fillRect(LIST_X, hy, LIST_W, PROFILE_HEADER_H, TFT_BLACK);
   tft.setTextColor(UI_WARN, TFT_BLACK);
-  tft.setCursor(LIST_X, hy);
-  tft.printf("Profile %d/%d", (int)currentProfileIndex + 1, (int)sdTotalProfiles);
+  drawPanelText(String("Profile ") + String((int)currentProfileIndex + 1) + "/" +
+                String((int)sdTotalProfiles), LIST_X, hy, LIST_W, PROFILE_HEADER_H, false, 4);
 }
 
 static void profileSelectNext() {
@@ -3794,8 +3788,7 @@ static void drawRow(uint16_t pageStart, uint8_t row) {
     memcpy(nameBuf, cachedPage[row].name, 16);
     nameBuf[16] = '\0';
     String nm = String(nameBuf);
-    if (nm.length() > 10) nm = nm.substring(0, 10);
-    tft.print(nm);
+
 
     char fbuf[16];
     snprintf(fbuf, sizeof(fbuf), "%.2f", cachedPage[row].frequency / 1000000.0);
@@ -3837,17 +3830,16 @@ static void drawDetails() {
   tft.setTextColor(UI_TEXT, TFT_BLACK);
   tft.setTextFont(2);
   if (!selectedValid) {
-    tft.setCursor(PROFILE_LABEL_X, detailsY);
-    tft.print("Read failed:");
-    tft.setCursor(PROFILE_VALUE_X, detailsY);
-    tft.print(err);
+    drawPanelText("Read failed:", PROFILE_LABEL_X, detailsY, LIST_W, PROFILE_LINE_H);
+    drawPanelText(err, PROFILE_LABEL_X, detailsY + PROFILE_LINE_STEP, LIST_W, PROFILE_LINE_H);
+    tft.setTextFont(1);
     return;
   }
 
   tft.setCursor(PROFILE_LABEL_X, detailsY);
   tft.print("Name:");
   tft.setCursor(PROFILE_VALUE_X, detailsY);
-  tft.print(selectedProfile.name);
+  drawPanelText(selectedProfile.name, PROFILE_VALUE_X, detailsY, TFT_WIDTH - PROFILE_VALUE_X - 10, PROFILE_LINE_H);
 
   tft.setCursor(PROFILE_LABEL_X, detailsY + PROFILE_LINE_STEP);
   tft.print("Freq:");
@@ -3879,12 +3871,9 @@ static void drawDetails() {
 
   if (deleteArmed && (int32_t)(millis() - deleteArmUntilMs) < 0) {
     int hintY = detailsY + (PROFILE_LINE_STEP * 4);
-    if (hintY >= profileBottomY() - 12) {
-      hintY = profileBottomY() - 12;
-    }
-    tft.setCursor(PROFILE_LABEL_X, hintY);
+    if (hintY > profileBottomY() - 20) hintY = profileBottomY() - 20;
     tft.setTextColor(UI_WARN, TFT_BLACK);
-    tft.print("Press Delete again to confirm");
+    drawPanelText("Press Delete again to confirm", PROFILE_LABEL_X, hintY, LIST_W, 20);
   }
 }
 
@@ -3923,10 +3912,10 @@ void updateDisplay() {
     if (sdTotalProfiles == 0) {
         tft.setTextSize(1);
         tft.setTextColor(UI_TEXT, TFT_BLACK);
-        tft.print("No saved profiles.");
+        drawPanelText("No saved profiles.", PROFILE_LABEL_X, PROFILE_HEADER_Y, LIST_W, 32, true, 4);
         if (sdLastErr.length()) {
           tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-          tft.print(sdLastErr);
+          drawPanelText(sdLastErr, PROFILE_LABEL_X, PROFILE_HEADER_Y + 40, LIST_W, 24, true);
         }
         tft.endWrite();
         return;
@@ -4248,9 +4237,10 @@ void runUI() {
     #define STATUS_BAR_Y_OFFSET 20
     #define STATUS_BAR_HEIGHT 20
     #define ICON_SIZE 16
+    #undef ICON_NUM
     #define ICON_NUM 5
 
-    static int iconX[ICON_NUM] = {90, 120, 150, 180, 10};
+    static int iconX[ICON_NUM] = {TFT_WIDTH - 154, TFT_WIDTH - 114, TFT_WIDTH - 74, TFT_WIDTH - 34, 10};
     static int iconY = STATUS_BAR_Y_OFFSET;
 
     static const unsigned char* icons[ICON_NUM] = {
@@ -4476,6 +4466,7 @@ static unsigned long lastDebounceTime = 0;
 const unsigned long debounceDelay = 200;
 
 #define SCREEN_WIDTH 320
+#undef SCREEN_HEIGHT
 #define SCREEN_HEIGHT 64
 
 static constexpr uint8_t JAM_BTN_LEFT  = 4;
@@ -4632,8 +4623,7 @@ static void jammerDrawValueCell(int x, int y, int w, int h, const String& text, 
   tft.fillRect(x, y, w, clipH, TFT_BLACK);
   tft.setTextSize(1);
   tft.setTextColor(color, TFT_BLACK);
-  tft.setCursor(x, y);
-  tft.print(text);
+  drawPanelText(text, x, y, w, clipH);
 }
 
 static void jammerDrawStaticChrome() {
@@ -4650,12 +4640,9 @@ static void jammerDrawStaticChrome() {
 
   tft.setTextSize(1);
   tft.setTextColor(UI_TEXT, TFT_BLACK);
-  tft.setCursor(5, 22 + kJammerYSHIFT);
-  tft.print("Freq:");
-  tft.setCursor(130, 22 + kJammerYSHIFT);
-  tft.print("Mode:");
-  tft.setCursor(5, 42 + kJammerYSHIFT);
-  tft.print("Status:");
+  drawPanelText("Freq:", 5, 22 + kJammerYSHIFT, 50, 19);
+  drawPanelText("Mode:", 178, 22 + kJammerYSHIFT, 51, 19);
+  drawPanelText("Status:", 5, 42 + kJammerYSHIFT, 69, 19);
 
   s_jammerStaticDrawn = true;
 }
@@ -4709,26 +4696,26 @@ void updateDisplay() {
     const bool fullRedraw = !s_jammerDisp.valid;
     if (fullRedraw || s_jammerDisp.freqMHz100 != freqKey ||
         s_jammerDisp.autoMode != autoMode) {
-      jammerDrawValueCell(40, 22 + kJammerYSHIFT, 96, kJammerValueLineH, freqBuf,
+      jammerDrawValueCell(56, 22 + kJammerYSHIFT, 115, kJammerValueLineH, freqBuf,
                           autoMode ? UI_WARN : UI_TEXT);
       s_jammerDisp.freqMHz100 = freqKey;
       s_jammerDisp.autoMode = autoMode;
     }
 
     if (fullRedraw || s_jammerDisp.continuousMode != continuousMode) {
-      jammerDrawValueCell(165, 22 + kJammerYSHIFT, 40, kJammerValueLineH, modeBuf,
+      jammerDrawValueCell(230, 22 + kJammerYSHIFT, 72, kJammerValueLineH, modeBuf,
                           continuousMode ? UI_WARN : UI_TEXT);
       s_jammerDisp.continuousMode = continuousMode;
     }
 
     if (fullRedraw || s_jammerDisp.jammingRunning != jammingRunning) {
-      jammerDrawValueCell(50, 42 + kJammerYSHIFT, 72, kJammerValueLineH, statusBuf,
+      jammerDrawValueCell(76, 42 + kJammerYSHIFT, 230, kJammerValueLineH, statusBuf,
                           jammingRunning ? UI_WARN : UI_TEXT);
       s_jammerDisp.jammingRunning = jammingRunning;
     }
 
     if (autoMode) {
-      const int progress = ::map(currentFrequencyIndex, 0, numFrequencies - 1, 0, 240);
+      const int progress = ::map(currentFrequencyIndex, 0, numFrequencies - 1, 0, TFT_WIDTH);
       if (fullRedraw || s_jammerDisp.progress != progress) {
         jammerDrawProgressBar(progress);
         s_jammerDisp.progress = progress;
@@ -4752,9 +4739,10 @@ void runUI() {
     #define STATUS_BAR_Y_OFFSET 20
     #define STATUS_BAR_HEIGHT 20
     #define ICON_SIZE 16
+    #undef ICON_NUM
     #define ICON_NUM 6
 
-    static int iconX[ICON_NUM] = {50, 90, 130, 170, 210, 10};
+    static int iconX[ICON_NUM] = {TFT_WIDTH - 194, TFT_WIDTH - 154, TFT_WIDTH - 114, TFT_WIDTH - 74, TFT_WIDTH - 34, 10};
     static int iconY = STATUS_BAR_Y_OFFSET;
 
     static const unsigned char* icons[ICON_NUM] = {
@@ -5227,8 +5215,7 @@ static void drawPanelFrame(int y, int h, const char* title) {
   tft.drawRoundRect(kPanelPadX, y, kPanelW, h, kRadius, UI_LINE);
   tft.setTextSize(1);
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-  tft.setCursor(kLabelX, y + 3);
-  tft.print(title);
+  drawPanelText(title, kLabelX, y, kPanelW - 16, kBoxHeaderH);
 }
 
 static void clearValueCell(int y) {
@@ -5273,13 +5260,10 @@ static void drawSettingRow(int row, bool focused) {
 
   tft.setTextSize(1);
   tft.setTextColor(focused ? ORANGE : UI_DIM_TEXT, TFT_BLACK);
-  tft.setCursor(kLabelX, y);
-  tft.print(focused ? ">" : " ");
-  tft.print(label);
+  drawPanelText(String(focused ? ">" : " ") + tr(label), kLabelX, y, kValueX - kLabelX - 2, kLineH - 1);
 
   tft.setTextColor(focused ? ORANGE : UI_TEXT, TFT_BLACK);
-  tft.setCursor(kValueX, y);
-  tft.print(value);
+  drawPanelText(value, kValueX, y, kValueW, kLineH - 1);
 }
 
 static void drawProgressBody(bool force) {
@@ -5316,11 +5300,9 @@ static void drawProgressBody(bool force) {
       col = UI_WARN;
     }
     tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-    tft.setCursor(kLabelX, statusY);
-    tft.print("Status");
+    drawPanelText("Status", kLabelX, statusY, kValueX - kLabelX - 2, kLineH - 1);
     tft.setTextColor(col, TFT_BLACK);
-    tft.setCursor(kValueX, statusY);
-    tft.print(st);
+    drawPanelText(st, kValueX, statusY, kValueW, kLineH - 1);
     s_lastUiState = s_runState;
   }
 
@@ -5342,11 +5324,9 @@ static void drawProgressBody(bool force) {
     }
     tft.setTextSize(1);
     tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-    tft.setCursor(kLabelX, countY);
-    tft.print("Count");
+    drawPanelText("Count", kLabelX, countY, kValueX - kLabelX - 2, kLineH - 1);
     tft.setTextColor(UI_TEXT, TFT_BLACK);
-    tft.setCursor(kValueX, countY);
-    tft.print(buf);
+    drawPanelText(buf, kValueX, countY, kValueW, kLineH - 1);
 
     const int barY2 = countY + kLineH + 2;
     tft.fillRect(barX, barY2, barW, barH, DARK_GRAY);
@@ -5382,10 +5362,10 @@ static void updateDisplay(bool force = false) {
   if (force || !s_chromeDrawn) {
     const int bodyBottom = subghzContentBottom();
     if (bodyBottom > kBarBottom) {
-      tft.fillRect(0, kBarBottom + 1, 240, bodyBottom - kBarBottom - 1, TFT_BLACK);
+      tft.fillRect(0, kBarBottom + 1, TFT_WIDTH, bodyBottom - kBarBottom - 1, TFT_BLACK);
     }
-    tft.drawFastHLine(0, 19, 240, UI_LINE);
-    tft.drawFastHLine(0, kBarBottom, 240, UI_LINE);
+    tft.drawFastHLine(0, 19, TFT_WIDTH, UI_LINE);
+    tft.drawFastHLine(0, kBarBottom, TFT_WIDTH, UI_LINE);
 
     drawPanelFrame(settingsPanelY(), settingsPanelH(), "Settings");
     drawPanelFrame(progressPanelY(), progressPanelH(), "Progress");
@@ -5646,9 +5626,9 @@ void runUI() {
   static constexpr int kBarH = 20;
   static constexpr int kIconSz = 16;
   static constexpr int kIconN = 6;
-  static constexpr int kScreenW = 240;
+  static constexpr int kScreenW = TFT_WIDTH;
 
-  static int iconX[kIconN] = {50, 90, 130, 170, 210, 10};
+  static int iconX[kIconN] = {TFT_WIDTH - 194, TFT_WIDTH - 154, TFT_WIDTH - 114, TFT_WIDTH - 74, TFT_WIDTH - 34, 10};
   static int iconY = kBarY;
 
   static const unsigned char* icons[kIconN] = {
@@ -6030,8 +6010,7 @@ static void jdDrawValueCell(int x, int y, int w, const char* text, uint16_t colo
   tft.fillRect(x, y, w, kJdLineH, TFT_BLACK);
   tft.setTextSize(1);
   tft.setTextColor(color, TFT_BLACK);
-  tft.setCursor(x, y);
-  tft.print(text);
+  drawPanelText(text, x, y, w, kJdLineH);
 }
 
 static void jdInvalidateContent() {
@@ -6069,7 +6048,7 @@ static void jdRunUI() {
   static constexpr int kIconN = 5;
   static constexpr int kBackIdx = 4;
 
-  static int iconX[kIconN] = {90, 130, 170, 210, 10};
+  static int iconX[kIconN] = {TFT_WIDTH - 154, TFT_WIDTH - 114, TFT_WIDTH - 74, TFT_WIDTH - 34, 10};
   static int iconY = kBarY;
 
   static const unsigned char* icons[kIconN] = {
@@ -6159,8 +6138,7 @@ static void jdDrawPanelFrame(int y, int h, const char* title) {
   tft.drawRoundRect(kJdPad, y, kJdPanelW, h, kJdRadius, UI_LINE);
   tft.setTextSize(1);
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-  tft.setCursor(kJdLabelX, y + 3);
-  tft.print(title);
+  drawPanelText(title, kJdLabelX, y, kJdPanelW - 16, kJdPanelHeader);
 }
 
 static void jdDrawPlotGridLines() {
@@ -6206,14 +6184,10 @@ static void jdDrawStaticChrome() {
   jdDrawPanelFrame(kJdInfoY, kJdInfoH, "Monitor");
   tft.setTextSize(1);
   tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
-  tft.setCursor(kJdLabelX, kJdInfoRow1Y);
-  tft.print("Freq");
-  tft.setCursor(kJdLabelX, kJdInfoRow2Y);
-  tft.print("RSSI");
-  tft.setCursor(kJdCol2LabelX, kJdInfoRow1Y);
-  tft.print("Duty");
-  tft.setCursor(kJdCol2LabelX, kJdInfoRow2Y);
-  tft.print("Log");
+  drawPanelText("Freq", kJdLabelX, kJdInfoRow1Y, 50, kJdLineH);
+  drawPanelText("RSSI", kJdLabelX, kJdInfoRow2Y, 50, kJdLineH);
+  drawPanelText("Duty", kJdCol2LabelX, kJdInfoRow1Y, 50, kJdLineH);
+  drawPanelText("Log", kJdCol2LabelX, kJdInfoRow2Y, 50, kJdLineH);
 
   const int waveH = bodyBottom - kJdWaveY;
   if (waveH > kJdWaveHeader + 12) {
