@@ -6,6 +6,8 @@
 #include "Language.h"
 #include "LocalizedTFT.h"
 #include "Touchscreen.h"
+#include "BoardConfig.h"
+#include "RFHunter.h"
 #include "config.h"
 #include "ducky.h"
 #include "icon.h"
@@ -38,7 +40,11 @@ LocalizedTFT tft;
 PCF8574 pcf(PCF8574_I2C_ADDR);
 
 void setBrightness(uint8_t value) {
+#if defined(MK_SIGNAL_FIXED_BACKLIGHT)
+  (void)value;  // GPIO7 is reserved for the passive analog RF detector.
+#else
   ledcWrite(PWM_CHANNEL, value);
+#endif
 }
 
 bool feature_exit_requested = false;
@@ -146,13 +152,20 @@ const char *subghz_submenu_items[subghz_NUM_SUBMENU_ITEMS] = {
     "Saved Profile",
     "Back to Main Menu"};
 
+#if defined(RF_HUNTER_ADC_PIN)
+const int tools_NUM_SUBMENU_ITEMS = 7;
+#else
 const int tools_NUM_SUBMENU_ITEMS = 6;
+#endif
 const char *tools_submenu_items[tools_NUM_SUBMENU_ITEMS] = {
     "Serial Monitor",
     "Touch Calibrate",
     "SD File Manager",
     "NRF Tuning",
     "PIN Device Lock",
+#if defined(RF_HUNTER_ADC_PIN)
+    "RF Hunter",
+#endif
     "Back to Main Menu"};
 
 static constexpr uint8_t OTHER_LAYER_HOME = 0;
@@ -303,6 +316,9 @@ const unsigned char *tools_submenu_icons[tools_NUM_SUBMENU_ITEMS] = {
     bitmap_icon_undo,
     bitmap_icon_antenna,
     bitmap_icon_lock_closed,
+#if defined(RF_HUNTER_ADC_PIN)
+    bitmap_icon_antenna,
+#endif
     bitmap_icon_go_back
 };
 
@@ -3868,7 +3884,12 @@ constexpr int TOOLS_IDX_TOUCH    = 1;
 constexpr int TOOLS_IDX_SD_FILES = 2;
 constexpr int TOOLS_IDX_NRF      = 3;
 constexpr int TOOLS_IDX_PIN_LOCK = 4;
-constexpr int TOOLS_IDX_BACK     = 5;
+#if defined(RF_HUNTER_ADC_PIN)
+constexpr int TOOLS_IDX_RF_HUNTER = 5;
+constexpr int TOOLS_IDX_BACK      = 6;
+#else
+constexpr int TOOLS_IDX_BACK      = 5;
+#endif
 
 static void runToolsFeatureExitCleanup() {
     in_sub_menu = true;
@@ -3916,6 +3937,16 @@ static void runToolsFeature(int idx, void (*setupFn)(), void (*loopFn)()) {
 }
 
 static void launchToolsFeature(int idx) {
+#if defined(RF_HUNTER_ADC_PIN)
+    if (idx == TOOLS_IDX_RF_HUNTER) {
+        feature_active = true;
+        pauseBackgroundRadioTasks();
+        featureFeedbackStop();
+        setTouchButtonInputEnabled(false);
+        soundStop();
+        runRFHunter(tft);
+    }
+#endif
     switch (idx) {
         case TOOLS_IDX_TERMINAL:
             runToolsFeature(idx, Terminal::terminalSetup, Terminal::terminalLoop);
@@ -5131,9 +5162,13 @@ void setup() {
     Serial.println("[games] early framebuffer reservation FAILED");
   }
 
+#if defined(MK_SIGNAL_FIXED_BACKLIGHT)
+  pinMode(RF_HUNTER_ADC_PIN, INPUT);
+#else
   ledcSetup(PWM_CHANNEL, PWM_FREQ, PWM_RESOLUTION);
   ledcAttachPin(BACKLIGHT_PIN, PWM_CHANNEL);
   setBrightness(80);
+#endif
 
   // Restore the language, theme and calibrated touch coordinates from the
   // internal NVS snapshot before the optional PIN gate. No SD or radio bus is

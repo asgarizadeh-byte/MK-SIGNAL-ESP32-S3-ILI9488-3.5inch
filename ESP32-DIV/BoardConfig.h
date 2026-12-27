@@ -34,7 +34,10 @@
 #define TOUCH_X_MAX 579
 #define TOUCH_Y_MIN 3663
 #define TOUCH_Y_MAX 407
-#define BACKLIGHT_PIN 7
+// ESP 2.1: backlight is wired independently; GPIO7 must never be driven.
+#define MK_SIGNAL_FIXED_BACKLIGHT 1
+#define BACKLIGHT_PIN -1
+#define RF_HUNTER_ADC_PIN 7
 #define PN532_SS 4
 #define SD_MISO 13
 #define SD_CS 10
