@@ -4,358 +4,529 @@
 #include <Arduino.h>
 #include <TFT_eSPI.h>
 #include <WiFi.h>
-#include <esp_wifi.h>
-#include <esp_bt.h>
-#include <esp32-hal-bt.h>
+#include <driver/adc.h>
 #include <driver/gpio.h>
-#include "Touchscreen.h"
-#include "utils.h"
+#include <esp_adc_cal.h>
+#include <esp_wifi.h>
+#include <soc/gpio_periph.h>
+#include <soc/gpio_reg.h>
+#include <soc/gpio_sig_map.h>
+#include <soc/io_mux_reg.h>
+#if CONFIG_BT_ENABLED
+#include <esp_bt.h>
+#if CONFIG_BT_BLUEDROID_ENABLED
+#include <esp_bt_main.h>
+#endif
+#endif
 
 namespace {
-constexpr int kAdcPin = RF_HUNTER_ADC_PIN;
-constexpr int kSamples = 9;
-constexpr int kHistory = 66;
-constexpr int kThresholdMin = 10;
-constexpr int kThresholdMax = 500;
+static_assert(RF_HUNTER_ADC_PIN == 7 && BACKLIGHT_PIN != RF_HUNTER_ADC_PIN,
+              "RF Hunter needs an independent GPIO7 ADC input");
+constexpr adc1_channel_t kChannel = ADC1_CHANNEL_6;  // S3 GPIO7
 constexpr uint32_t kSampleMs = 80;
-constexpr uint32_t kDrawMs = 160;
-constexpr uint32_t kQuietCheckMs = 1000;
-constexpr uint16_t kBackground = 0x0842;
-constexpr uint16_t kPanel = 0x18E3;
-constexpr uint16_t kMuted = 0x9CD3;
-constexpr uint16_t kAccent = 0x5F4F;
-constexpr uint16_t kWarning = 0xFEC0;
+constexpr uint32_t kBeepMs = 280;
+constexpr uint16_t kLimitMv = 3100;
+constexpr int kThresholdMin = 10, kThresholdMax = 500, kStep = 10;
+constexpr int kHistory = 66;
+constexpr uint16_t kBackground = 0x0842, kPanel = 0x18E3, kMuted = 0x9CD3;
+constexpr uint16_t kAccent = 0x5F4F, kWarning = 0xFEC0;
 
-// All carrier signal lines from the ESP 2.1 wiring. No drives or pullups
-// toward physically unpowered peripherals. TFT, touch and buzzer stay usable.
-constexpr int kCarrierPins[] = {1, 3, 4, 5, 6, 10, 11, 12, 13,
-                                14, 15, 21, 38, 47, 48};
+// ESP 2.1 carrier only. Excludes the display/touch bus, buzzer and ADC.
+// Check the two GPIO banks, pulls, IO mux and peripheral output routes.
+// A register check is NOT a measurement of voltage on the external rail.
+constexpr uint8_t kCarrierPins[] = {1, 3, 4, 5, 6, 10, 11, 12, 13,
+                                     14, 15, 21, 38, 47, 48};
+bool carrierIsolated() {
+  const uint64_t outputs = uint64_t(REG_READ(GPIO_ENABLE_REG)) |
+                           (uint64_t(REG_READ(GPIO_ENABLE1_REG)) << 32);
+  for (uint8_t p : kCarrierPins) {
+    const uint32_t mux = REG_READ(GPIO_PIN_MUX_REG[p]);
+    const uint32_t route = REG_READ(GPIO_FUNC0_OUT_SEL_CFG_REG + 4u * p);
+    if ((outputs & (1ULL << p)) || (mux & (FUN_PU | FUN_PD)) ||
+        ((mux & MCU_SEL_M) >> MCU_SEL_S) != PIN_FUNC_GPIO ||
+        (route & (GPIO_FUNC0_OUT_SEL_M | GPIO_FUNC0_OEN_INV_SEL_M)) != SIG_GPIO_OUT_IDX)
+      return false;
+  }
+  return true;
+}
 
-struct Rect {
+bool isolateCarrier() {
+  gpio_config_t cfg{};
+  for (uint8_t p : kCarrierPins) cfg.pin_bit_mask |= 1ULL << p;
+  cfg.mode = GPIO_MODE_DISABLE;  // no output, no floating input buffer
+  cfg.pull_up_en = GPIO_PULLUP_DISABLE;
+  cfg.pull_down_en = GPIO_PULLDOWN_DISABLE;
+  cfg.intr_type = GPIO_INTR_DISABLE;
+  return gpio_config(&cfg) == ESP_OK && carrierIsolated();
+}
+
+bool wifiOff() {
+  wifi_mode_t mode = WIFI_MODE_NULL;
+  // NULL mode alone doesn't prove the Wi-Fi driver is stopped.
+  return esp_wifi_get_mode(&mode) == ESP_ERR_WIFI_NOT_INIT;
+}
+
+bool bluetoothOff() {
+#if CONFIG_BT_ENABLED
+#if CONFIG_BT_BLUEDROID_ENABLED
+  if (esp_bluedroid_get_status() != ESP_BLUEDROID_STATUS_UNINITIALIZED) return false;
+#endif
+  return esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_IDLE;
+#else
+  return true;
+#endif
+}
+
+void stopRadios() {
+  if (!wifiOff()) {
+    WiFi.mode(WIFI_OFF);  // Keep the Arduino state in sync, preserve credentials.
+    if (!wifiOff()) {
+      // The driver can have been started outside the Arduino wrapper.
+      esp_wifi_stop();
+      esp_wifi_deinit();
+    }
+  }
+#if CONFIG_BT_ENABLED
+#if CONFIG_BT_BLUEDROID_ENABLED
+  if (esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_ENABLED)
+    esp_bluedroid_disable();
+  if (esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_INITIALIZED)
+    esp_bluedroid_deinit();
+  if (esp_bluedroid_get_status() != ESP_BLUEDROID_STATUS_UNINITIALIZED) return;
+#endif
+  if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED)
+    esp_bt_controller_disable();
+  if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_INITED)
+    esp_bt_controller_deinit();
+#endif
+}
+
+bool quiet() {
+  return wifiOff() && bluetoothOff() && carrierIsolated();
+}
+
+template <size_t N>
+uint16_t median(uint16_t (&a)[N]) {
+  static_assert(N % 2 == 1, "Use an odd sample count");
+  for (size_t i = 1; i < N; ++i) {
+    const uint16_t v = a[i];
+    size_t j = i;
+    while (j && a[j - 1] > v) {
+      a[j] = a[j - 1];
+      --j;
+    }
+    a[j] = v;
+  }
+  return a[N / 2];
+}
+
+struct Detector {
+  esp_adc_cal_characteristics_t cal{};
+
+  bool begin() {
+    gpio_num_t gpio;
+    return adc1_pad_get_io_num(kChannel, &gpio) == ESP_OK &&
+           gpio == RF_HUNTER_ADC_PIN &&
+           adc1_config_width(ADC_WIDTH_BIT_12) == ESP_OK &&
+           adc1_config_channel_atten(kChannel, ADC_ATTEN_DB_11) == ESP_OK &&
+           esp_adc_cal_characterize(ADC_UNIT_1, ADC_ATTEN_DB_11, ADC_WIDTH_BIT_12,
+                                    0, &cal) == ESP_ADC_CAL_VAL_EFUSE_TP_FIT;
+  }
+
+  bool readMv(uint16_t& mv) const {
+    // Characterize once, then convert the median only. Ignore isolated spikes.
+    uint16_t raw[9];
+    for (int i = 0; i < 9; ++i) {
+      const int sample = adc1_get_raw(kChannel);
+      if (sample < 0 || sample > 4095) return false;
+      raw[i] = uint16_t(sample);
+      if (i != 8) delayMicroseconds(400);
+    }
+    const uint16_t mid = median(raw);
+    if (mid == 0 || mid == 4095) return false;
+    const uint32_t value = esp_adc_cal_raw_to_voltage(mid, &cal);
+    if (!value || value > kLimitMv) return false;
+    mv = uint16_t(value);
+    return true;
+  }
+};
+
+struct Meter {
+  uint16_t baseline = 0;
+  int32_t filteredQ8 = 0;
+  uint16_t history[kHistory]{};
+  int head = 0, count = 0;
+  int threshold = 50;
+  bool alarm = false;
+
+  void zero(uint16_t mv) {
+    baseline = mv;
+    filteredQ8 = int32_t(mv) << 8;
+    head = count = 0;
+    alarm = false;
+  }
+  int voltage() const { return (filteredQ8 + 128) >> 8; }
+  int level() const {
+    const int delta = int(baseline) - voltage();  // AD8317 negative slope
+    return delta > 0 ? delta : 0;
+  }
+  void setThreshold(int requested) {
+    threshold = constrain(requested, kThresholdMin, kThresholdMax);
+    alarm = level() >= threshold;
+  }
+  void push(uint16_t mv) {
+    // Keep fractional mV across samples so small changes don't get stuck.
+    filteredQ8 += ((int32_t(mv) << 8) - filteredQ8) / 4;
+    const int delta = level();
+    if (delta >= threshold) alarm = true;
+    else if (delta <= threshold - 4) alarm = false;
+    history[head] = uint16_t(delta);
+    head = (head + 1) % kHistory;
+    if (count < kHistory) ++count;
+  }
+  uint16_t point(int i) const {
+    return history[(head + kHistory - count + i) % kHistory];
+  }
+  int scale() const {
+    int peak = threshold;
+    for (int i = 0; i < count; ++i)
+      if (point(i) > peak) peak = point(i);
+    for (int scale : {100, 250, 500, 1000, 2000, 3100})
+      if (peak <= scale) return scale;
+    return kLimitMv;
+  }
+};
+
+enum class Page { Confirm, Zeroing, Live, InputError, Locked, Restore };
+enum class Action { None, Start, Down, Up, Zero, Sound, Exit, Restart };
+
+struct Button {
   int x, y, w, h;
+  Action action;
   bool contains(int px, int py) const {
     return px >= x && px < x + w && py >= y && py < y + h;
   }
 };
 
-constexpr Rect kStart{16, 344, 288, 54};
-constexpr Rect kMinus{16, 302, 70, 46};
-constexpr Rect kPlus{234, 302, 70, 46};
-constexpr Rect kZero{16, 363, 140, 50};
-constexpr Rect kSound{164, 363, 140, 50};
-constexpr Rect kExit{16, 426, 288, 46};
-constexpr Rect kGraph{16, 169, 288, 105};
+constexpr Button kStart{16, 344, 288, 54, Action::Start};
+constexpr Button kMinus{16, 302, 70, 46, Action::Down};
+constexpr Button kPlus{234, 302, 70, 46, Action::Up};
+constexpr Button kZero{16, 363, 140, 50, Action::Zero};
+constexpr Button kSound{164, 363, 140, 50, Action::Sound};
+constexpr Button kExit{16, 426, 288, 46, Action::Exit};
+constexpr Button kReboot{16, 344, 288, 54, Action::Restart};
 
-enum Action { None, Start, Minus, Plus, Zero, Sound, Exit };
-
-void isolateCarrierPins() {
-  for (int p : kCarrierPins) {
-    const gpio_num_t gpio = static_cast<gpio_num_t>(p);
-    gpio_set_direction(gpio, GPIO_MODE_INPUT);
-    gpio_pullup_dis(gpio);
-    gpio_pulldown_dis(gpio);
+Action hit(Page page, int x, int y) {
+  if (page == Page::Restore)
+    return kReboot.contains(x, y) ? kReboot.action : Action::None;
+  if (kExit.contains(x, y)) return kExit.action;
+  if (page == Page::Confirm || page == Page::InputError)
+    return kStart.contains(x, y) ? kStart.action : Action::None;
+  if (page == Page::Live) {
+    for (const Button* b : {&kMinus, &kPlus, &kZero, &kSound})
+      if (b->contains(x, y)) return b->action;
   }
-  pinMode(kAdcPin, INPUT);
+  return Action::None;
 }
 
-bool radiosOff() {
-  wifi_mode_t mode = WIFI_MODE_NULL;
-  const esp_err_t err = esp_wifi_get_mode(&mode);
-  const bool wifiOff = err == ESP_ERR_WIFI_NOT_INIT ||
-                       (err == ESP_OK && mode == WIFI_MODE_NULL);
-#if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED
-  const bool btOff = esp_bt_controller_get_status() != ESP_BT_CONTROLLER_STATUS_ENABLED;
-#else
-  const bool btOff = true;
-#endif
-  return wifiOff && btOff;
-}
-
-void shutDownInternalRadios() {
-  WiFi.mode(WIFI_OFF);  // Do not erase saved credentials.
-#if defined(CONFIG_BT_ENABLED) && CONFIG_BT_ENABLED
-  if (esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED) {
-    (void)btStop();
-  }
-#endif
-}
-
-void waitRelease() {
-  // Do not carry the Tools-menu touch into the measurement screen.
-  uint32_t releasedAt = 0;
-  while (true) {
-    if (isTouchDownDismiss()) {
-      releasedAt = 0;
-    } else {
-      if (!releasedAt) releasedAt = millis();
-      if (millis() - releasedAt >= 45u) return;
-    }
-    delay(8);
-  }
-}
-
-Action hit(int x, int y, bool measuring, bool allowStart) {
-  if (kExit.contains(x, y)) return Exit;
-  if (!measuring) return allowStart && kStart.contains(x, y) ? Start : None;
-  if (kMinus.contains(x, y)) return Minus;
-  if (kPlus.contains(x, y)) return Plus;
-  if (kZero.contains(x, y)) return Zero;
-  if (kSound.contains(x, y)) return Sound;
-  return None;
-}
-
-// Use the existing calibrated coordinates, not raw XPT2046 axes.
-// A tap is accepted only after it stays in the same drawn rectangle and
-// is released. Holding a finger cannot repeatedly activate a button.
+// Debounce both edges, reject a drag across buttons. Never block the radio
+// guard while waiting for release or inherit the tap that opened the page.
 class TouchTap {
  public:
-  Action poll(bool measuring, bool allowStart) {
+  void reset() { *this = TouchTap{}; }
+
+  Action poll(const RFHunterIO& io, Page page) {
     int x = 0, y = 0;
-    const bool down = readTouchXY(x, y);
+    const bool valid = io.readXY(x, y);
+    const bool held = valid || io.touchDown();
     const uint32_t now = millis();
-    if (down) {
-      Action current = hit(x, y, measuring, allowStart);
+    if (held) {
+      releasing_ = false;
+      if (blocked_ || !valid) return Action::None;
+      const Action target = hit(page, x, y);
       if (!pressed_) {
         pressed_ = true;
-        candidate_ = current;
+        candidate_ = target;
         since_ = now;
-        stable_ = false;
-      } else if (current != candidate_) {
-        candidate_ = None;
-        stable_ = false;
-      } else if (candidate_ != None && now - since_ >= 25u) {
+      } else if (target != candidate_) {
+        candidate_ = Action::None;
+      } else if (now - since_ >= 20u) {
         stable_ = true;
       }
-      releasedAt_ = 0;
-      return None;
+    } else if (blocked_ || pressed_) {
+      if (!releasing_) {
+        releasing_ = true;
+        sinceRelease_ = now;
+      } else if (now - sinceRelease_ >= 35u) {
+        const Action result = stable_ && !blocked_ ? candidate_ : Action::None;
+        reset();
+        blocked_ = false;
+        return result;
+      }
     }
-    if (!pressed_ || isTouchDownDismiss()) {
-      releasedAt_ = 0;
-      return None;
-    }
-    if (!releasedAt_) releasedAt_ = now;
-    if (now - releasedAt_ < 35u) return None;
-    const Action result = stable_ ? candidate_ : None;
-    pressed_ = stable_ = false;
-    candidate_ = None;
-    releasedAt_ = 0;
-    return result;
+    return Action::None;
   }
 
  private:
-  bool pressed_ = false;
-  bool stable_ = false;
-  Action candidate_ = None;
-  uint32_t since_ = 0;
-  uint32_t releasedAt_ = 0;
+  Action candidate_ = Action::None;
+  bool pressed_ = false, stable_ = false, releasing_ = false, blocked_ = true;
+  uint32_t since_ = 0, sinceRelease_ = 0;
 };
 
-void center(TFT_eSPI& tft, const char* text, int x, int y,
-            uint16_t color, int font = 2) {
-  tft.setTextDatum(MC_DATUM);
+void center(TFT_eSPI& tft, const char* text, int x, int y, uint16_t color,
+            uint8_t font = 2, uint16_t padding = 0) {
+  tft.setTextPadding(padding);
   tft.setTextColor(color, kBackground);
   tft.drawString(text, x, y, font);
+  tft.setTextPadding(0);
 }
 
-void button(TFT_eSPI& tft, const Rect& r, const char* label, bool active = false) {
+void button(TFT_eSPI& tft, const Button& b, const char* label, bool active = false) {
   const uint16_t bg = active ? kAccent : kPanel;
-  tft.fillRoundRect(r.x, r.y, r.w, r.h, 7, bg);
-  tft.drawRoundRect(r.x, r.y, r.w, r.h, 7, active ? kAccent : kMuted);
-  tft.setTextDatum(MC_DATUM);
+  tft.fillRect(b.x, b.y, b.w, b.h, bg);
+  tft.drawRect(b.x, b.y, b.w, b.h, active ? kAccent : kMuted);
   tft.setTextColor(active ? TFT_BLACK : TFT_WHITE, bg);
-  tft.drawString(label, r.x + r.w / 2, r.y + r.h / 2, 2);
+  tft.drawString(label, b.x + b.w / 2, b.y + b.h / 2, 2);
 }
 
 void header(TFT_eSPI& tft) {
+  tft.setTextSize(1);
+  tft.setTextDatum(MC_DATUM);
   tft.fillScreen(kBackground);
   center(tft, "RF Hunter", 160, 23, TFT_WHITE, 4);
   tft.drawFastHLine(16, 44, 288, kMuted);
 }
 
-void prompt(TFT_eSPI& tft, bool verifiedOff) {
+void drawPrompt(TFT_eSPI& tft, Page page, const char* error = nullptr) {
   header(tft);
-  center(tft, verifiedOff ? "Wi-Fi / Bluetooth OFF" : "Radio shutdown not verified",
-         160, 75, verifiedOff ? kAccent : kWarning);
-  center(tft, "Switch OFF external module power", 160, 140, TFT_WHITE);
-  center(tft, "Keep display and RF sensor powered", 160, 170, kMuted);
-  center(tft, "GPIO7: analog input only", 160, 200, kMuted);
-  center(tft, "Confirm isolation before sampling", 160, 230, kMuted);
-  if (verifiedOff) button(tft, kStart, "POWER OFF - START", true);
-  else center(tft, "Restart to leave this mode", 160, 375, kWarning);
-  button(tft, kExit, "EXIT / RESTART");
-}
-
-uint16_t readMedianMv() {
-  uint16_t samples[kSamples];
-  for (int i = 0; i < kSamples; ++i) {
-    const uint32_t reading = analogReadMilliVolts(kAdcPin);
-    samples[i] = static_cast<uint16_t>(reading > 3300u ? 3300u : reading);
-    delayMicroseconds(400);
+  if (page == Page::Restore) {
+    center(tft, "Measurement stopped", 160, 105, kWarning);
+    center(tft, "Restore carrier power first", 160, 170, TFT_WHITE);
+    center(tft, "Reboot returns to normal firmware", 160, 201, kMuted);
+    button(tft, kReboot, "POWER RESTORED / RESTART", true);
+    return;
   }
-  for (int i = 1; i < kSamples; ++i) {
-    const uint16_t value = samples[i];
-    int j = i - 1;
-    while (j >= 0 && samples[j] > value) {
-      samples[j + 1] = samples[j];
-      --j;
+  if (page == Page::Locked) {
+    center(tft, "Measurement blocked", 160, 90, kWarning);
+    center(tft, error, 160, 148, TFT_WHITE);
+    center(tft, "Check the hardware before retrying", 160, 186, kMuted);
+  } else if (page == Page::Zeroing) {
+    center(tft, "Measuring baseline...", 160, 165, kAccent, 4);
+    center(tft, "Keep the sensor still", 160, 208, kMuted);
+  } else {
+    center(tft, "Wi-Fi / Bluetooth OFF", 160, 75, kAccent);
+    if (page == Page::InputError) {
+      center(tft, "ADC invalid or at limit", 160, 121, kWarning);
+      center(tft, "Check VOUT and common ground", 160, 151, TFT_WHITE);
+    } else {
+      center(tft, "Switch off external modules", 160, 121, TFT_WHITE);
+      center(tft, "Keep detector and display powered", 160, 151, kMuted);
     }
-    samples[j + 1] = value;
+    center(tft, "Verify both RF rails are off", 160, 220, TFT_WHITE);
+    center(tft, "Then tap to set the baseline", 160, 248, kMuted);
+    button(tft, kStart, "RAILS OFF / START", true);
   }
-  return samples[kSamples / 2];
+  button(tft, kExit, "EXIT");
 }
 
-uint16_t measureBaseline() {
-  uint32_t total = 0;
-  for (int i = 0; i < 12; ++i) {
-    total += readMedianMv();
-    delay(8);
-  }
-  return static_cast<uint16_t>(total / 12);
+void drawThreshold(TFT_eSPI& tft, int threshold) {
+  char text[16];
+  snprintf(text, sizeof(text), "%d mV", threshold);
+  center(tft, text, 160, 325, TFT_WHITE, 4, 140);
 }
 
-void drawControls(TFT_eSPI& tft, int threshold, bool sound) {
-  tft.fillRect(12, 279, 296, 72, kBackground);
-  center(tft, "Sensitivity (lower = more sensitive)", 160, 287, kMuted);
-  char value[24];
-  snprintf(value, sizeof(value), "%d mV", threshold);
-  center(tft, value, 160, 325, TFT_WHITE, 4);
+void drawSound(TFT_eSPI& tft, bool on) {
+  button(tft, kSound, on ? "SOUND ON" : "SOUND OFF", on);
+}
+
+void drawMeter(TFT_eSPI& tft, const Meter& m, bool sound) {
+  header(tft);
+  center(tft, "Wi-Fi / BLE OFF", 160, 60, kAccent);
+  center(tft, "Rise above baseline", 160, 83, kMuted);
+  tft.drawRect(16, 169, 288, 105, kMuted);
+  center(tft, "Lower threshold = more sensitive", 160, 287, kMuted);
+  drawThreshold(tft, m.threshold);
   button(tft, kMinus, "-");
   button(tft, kPlus, "+");
   button(tft, kZero, "SET BASELINE");
-  button(tft, kSound, sound ? "SOUND ON" : "SOUND OFF", sound);
+  drawSound(tft, sound);
+  button(tft, kExit, "EXIT");
 }
 
-void drawMeterFrame(TFT_eSPI& tft, int threshold, bool sound) {
-  header(tft);
-  center(tft, "PASSIVE  |  Wi-Fi / BLE OFF", 160, 61, kAccent);
-  center(tft, "Signal above baseline", 160, 87, kMuted);
-  tft.drawRoundRect(kGraph.x, kGraph.y, kGraph.w, kGraph.h, 4, kMuted);
-  drawControls(tft, threshold, sound);
-  button(tft, kExit, "EXIT / RESTART");
-}
+// Erase only the previous trace. Unfilled history is blank, newest point
+// on the right. The tick and readings use the same dynamic full scale.
+constexpr int kLeft = 21, kTop = 175, kSpan = 277, kHeight = 92;
+int plotX(int i) { return kLeft + i * kSpan / (kHistory - 1); }
+int plotY(int mv, int scale) { return kTop + kHeight - mv * kHeight / scale; }
 
-void drawReadings(TFT_eSPI& tft, uint16_t mv, int level,
-                  const uint16_t* history, int head, int threshold) {
-  tft.fillRect(14, 97, 292, 63, kBackground);
-  char line[48];
-  snprintf(line, sizeof(line), "%d mV", level);
-  center(tft, line, 160, 117, level >= threshold ? kWarning : kAccent, 4);
-  snprintf(line, sizeof(line), "ADC %u mV  |  relative", static_cast<unsigned>(mv));
-  center(tft, line, 160, 146, kMuted);
+struct Chart {
+  uint8_t y[kHistory]{};
+  int count = 0, tick = 0;
+  int lastMv = -1, lastScale = -1, lastLevel = -1;
+  bool lastAlarm = false;
 
-  const int left = kGraph.x + 5;
-  const int top = kGraph.y + 5;
-  const int width = kGraph.w - 10;
-  const int height = kGraph.h - 10;
-  tft.fillRect(left, top, width, height, kBackground);
-  const int scale = kThresholdMax;
-  const int ty = top + height - 1 - threshold * (height - 1) / scale;
-  tft.drawFastHLine(left, ty, width, kMuted);
-  int prevX = left;
-  int prevY = top + height - 1;
-  for (int i = 0; i < kHistory; ++i) {
-    const int value = min(static_cast<int>(history[(head + i) % kHistory]), scale);
-    const int px = left + i * (width - 1) / (kHistory - 1);
-    const int py = top + height - 1 - value * (height - 1) / scale;
-    if (i) tft.drawLine(prevX, prevY, px, py, kAccent);
-    prevX = px;
-    prevY = py;
+  void trace(TFT_eSPI& tft, uint16_t color) const {
+    if (count == 1) tft.drawPixel(plotX(kHistory - 1), kTop + y[kHistory - 1], color);
+    for (int i = kHistory - count + 1; i < kHistory; ++i)
+      tft.drawLine(plotX(i - 1), kTop + y[i - 1], plotX(i), kTop + y[i], color);
   }
-}
 
-[[noreturn]] void restartDevice() {
-  soundStop();
-  ESP.restart();
-  while (true) delay(1000);
-}
+  void update(TFT_eSPI& tft, const Meter& m) {
+    const int scale = m.scale();
+    if (lastLevel != m.level() || lastAlarm != m.alarm) {
+      char value[16];
+      snprintf(value, sizeof(value), "%d mV", m.level());
+      center(tft, value, 160, 112, m.alarm ? kWarning : kAccent, 4, 240);
+      lastLevel = m.level();
+      lastAlarm = m.alarm;
+    }
+    if (lastScale != scale || lastMv != m.voltage()) {
+      char label[52];
+      snprintf(label, sizeof(label), "ADC %d mV    Plot 0-%d mV", m.voltage(), scale);
+      center(tft, label, 160, 147, kMuted, 2, 288);
+      lastScale = scale;
+      lastMv = m.voltage();
+    }
+    tft.startWrite();
+    trace(tft, kBackground);
+    if (tick) tft.drawFastHLine(kLeft, tick, kSpan + 1, kBackground);
+    count = m.count;
+    tick = plotY(m.threshold, scale);
+    for (int i = 0; i < count; ++i)
+      y[kHistory - count + i] = uint8_t(plotY(m.point(i), scale) - kTop);
+    tft.drawFastHLine(kLeft, tick, kSpan + 1, kMuted);
+    trace(tft, kAccent);
+    tft.endWrite();
+  }
+};
+
+struct Session {
+  TFT_eSPI& tft;
+  const RFHunterIO& io;
+  Detector adc;
+  Meter meter;
+  Chart chart;
+  TouchTap tap;
+  Page page = Page::Confirm;
+  bool sound = false;
+  bool locked = false;
+  uint16_t reference[9]{};
+  uint8_t collected = 0;
+  uint32_t lastSample = 0, lastBeep = 0, lastRetry = 0;
+
+  Session(TFT_eSPI& display, const RFHunterIO& controls) : tft(display), io(controls) {}
+
+  void prompt(Page next, const char* message = nullptr) {
+    io.stopSound();
+    page = next;
+    tap.reset();
+    drawPrompt(tft, page, message);
+  }
+
+  void lock(const char* reason) {
+    locked = true;
+    sound = false;
+    io.stopSound();
+    isolateCarrier();
+    stopRadios();
+    lastRetry = millis();
+    if (page != Page::Restore) prompt(Page::Locked, reason);
+  }
+
+  void begin() {
+    io.stopSound();
+    const bool isolated = isolateCarrier();
+    stopRadios();
+    if (!isolated || !quiet()) lock("Radio or GPIO shutdown failed");
+    else if (!adc.begin()) lock("ADC setup / calibration failed");
+    else prompt(Page::Confirm);
+  }
+
+  void sample() {
+    const uint32_t now = millis();
+    const bool zeroing = page == Page::Zeroing;
+    if (now - lastSample < (zeroing ? 24u : kSampleMs)) return;
+    lastSample = now;
+    if (!quiet()) return lock("Radio or GPIO state changed");
+    uint16_t mv = 0;
+    const bool valid = adc.readMv(mv);
+    if (!quiet()) return lock("Radio or GPIO state changed");
+    if (!valid) {
+      sound = false;
+      prompt(Page::InputError);
+      return;
+    }
+    if (zeroing) {
+      reference[collected++] = mv;
+      if (collected < 9) return;
+      meter.zero(median(reference));
+      chart = Chart{};
+      page = Page::Live;
+      tap.reset();
+      drawMeter(tft, meter, sound);
+    } else {
+      meter.push(mv);
+      if (sound && meter.alarm && now - lastBeep >= kBeepMs) {
+        io.beep();
+        lastBeep = now;
+      }
+    }
+    chart.update(tft, meter);
+  }
+
+  void step() {
+    // Includes initial touch release, zeroing, held touches and exit prompt.
+    if (!quiet()) {
+      if (!locked) lock("Radio or GPIO state changed");
+      else if (millis() - lastRetry >= 500u) {
+        isolateCarrier();
+        stopRadios();
+        lastRetry = millis();
+      }
+    }
+
+    const Action action = tap.poll(io, page);
+    switch (action) {
+      case Action::Exit:
+        prompt(Page::Restore);
+        return;
+      case Action::Restart:
+        io.stopSound();
+        ESP.restart();
+        return;
+      case Action::Start:
+      case Action::Zero:
+        if (locked || !quiet()) return lock("Radio or GPIO state changed");
+        collected = 0;
+        prompt(Page::Zeroing);
+        lastSample = millis();
+        return;
+      case Action::Down:
+      case Action::Up:
+        meter.setThreshold(meter.threshold + (action == Action::Down ? -kStep : kStep));
+        drawThreshold(tft, meter.threshold);
+        chart.update(tft, meter);
+        break;
+      case Action::Sound:
+        sound = !sound;
+        if (!sound) io.stopSound();
+        drawSound(tft, sound);
+        break;
+      default:
+        break;
+    }
+    if (!locked && (page == Page::Zeroing || page == Page::Live)) sample();
+  }
+};
 }  // namespace
 
-[[noreturn]] void runRFHunter(TFT_eSPI& tft) {
-  soundStop();
-  shutDownInternalRadios();
-  isolateCarrierPins();
-  analogReadResolution(12);
-  analogSetPinAttenuation(kAdcPin, ADC_11db);
-
-  bool quiet = radiosOff();
-  bool measuring = false;
-  bool sound = false;   // Audio is opt-in to reduce local electrical noise.
-  int threshold = 50;
-  uint16_t baseline = 0;
-  uint16_t mv = 0;
-  uint16_t history[kHistory]{};
-  int head = 0;
-  uint32_t lastSample = 0, lastDraw = 0, lastQuietCheck = 0, lastBeep = 0;
-  TouchTap tap;
-  prompt(tft, quiet);
-  waitRelease();
-
+[[noreturn]] void runRFHunter(TFT_eSPI& screen, const RFHunterIO& io) {
+  Session session(screen, io);
+  session.begin();
   for (;;) {
-    const uint32_t now = millis();
-    if (now - lastQuietCheck >= kQuietCheckMs) {
-      lastQuietCheck = now;
-      // Refuse to measure if an internal radio is enabled again.
-      if (!radiosOff()) {
-        measuring = false;
-        sound = false;
-        soundStop();
-        shutDownInternalRadios();
-        isolateCarrierPins();
-        quiet = false;
-        prompt(tft, false);
-        waitRelease();
-      }
-    }
-
-    const Action action = tap.poll(measuring, quiet);
-    if (action == Exit) restartDevice();
-    if (action == Start && quiet && radiosOff()) {
-      baseline = measureBaseline();
-      mv = baseline;
-      measuring = true;
-      drawMeterFrame(tft, threshold, sound);
-    }
-    if (measuring) {
-      if (action == Minus) {
-        threshold = max(kThresholdMin, threshold - 10);
-        drawControls(tft, threshold, sound);
-      } else if (action == Plus) {
-        threshold = min(kThresholdMax, threshold + 10);
-        drawControls(tft, threshold, sound);
-      } else if (action == Zero) {
-        baseline = measureBaseline();
-        mv = baseline;
-        for (auto& sample : history) sample = 0;
-        head = 0;
-      } else if (action == Sound) {
-        sound = !sound;
-        if (!sound) soundStop();
-        drawControls(tft, threshold, sound);
-      }
-
-      if (now - lastSample >= kSampleMs) {
-        lastSample = now;
-        const uint16_t raw = readMedianMv();
-        mv = static_cast<uint16_t>((3u * mv + raw + 2u) / 4u);
-        // AD8317's nominal VOUT slope is negative. Report only relative
-        // change until this particular module has a measured RF calibration.
-        const int level = max(0, static_cast<int>(baseline) - static_cast<int>(mv));
-        history[head] = static_cast<uint16_t>(level);
-        head = (head + 1) % kHistory;
-        if (sound && level >= threshold && now - lastBeep >= 280u) {
-          lastBeep = now;
-          soundBeep(2700, 45);
-        }
-      }
-      if (now - lastDraw >= kDrawMs) {
-        lastDraw = now;
-        drawReadings(tft, mv, max(0, static_cast<int>(baseline) - static_cast<int>(mv)),
-                     history, head, threshold);
-      }
-    }
-    soundPoll();
-    delay(8);
+    session.step();
+    io.pollSound();
+    delay(5);
   }
 }
-
 #endif  // RF_HUNTER_ADC_PIN

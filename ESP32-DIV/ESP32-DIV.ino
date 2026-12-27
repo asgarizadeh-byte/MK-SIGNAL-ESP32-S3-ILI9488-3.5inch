@@ -3943,8 +3943,15 @@ static void launchToolsFeature(int idx) {
         pauseBackgroundRadioTasks();
         featureFeedbackStop();
         setTouchButtonInputEnabled(false);
-        soundStop();
-        runRFHunter(tft);
+        // Use the firmware's calibrated coordinates and existing buzzer.
+        const RFHunterIO io = {
+            readTouchXY,
+            []() { return isTouchDownDismiss(); },
+            []() { soundBeep(2700, 45); },
+            soundStop,
+            soundPoll
+        };
+        runRFHunter(tft, io);
     }
 #endif
     switch (idx) {
