@@ -10,7 +10,8 @@ enum class UiLanguage : uint8_t {
   Japanese = 4,
   Thai = 5,
   Korean = 6,
-  Chinese = 7,
+  Persian = 7,
+  Chinese = Persian,  // legacy source alias only; index 7 now selects Persian
 };
 
 constexpr uint8_t UI_LANGUAGE_COUNT = 8;
