@@ -124,7 +124,11 @@ static bool settingsLoadNvsSnapshot() {
   s.accentColor = accentPresetClamp(prefs.getUChar("accent", s.accentColor));
   s.language = (UiLanguage)constrain((int)prefs.getUChar("lang", (uint8_t)s.language),
                                     0, (int)UI_LANGUAGE_COUNT - 1);
+#if defined(MK_SIGNAL_EXTERNAL_NEOPIXEL_PRESENT) && !MK_SIGNAL_EXTERNAL_NEOPIXEL_PRESENT
+  s.neopixelEnabled = false;
+#else
   s.neopixelEnabled = prefs.getBool("pixels", s.neopixelEnabled);
+#endif
   s.soundEnabled = prefs.getBool("sound", s.soundEnabled);
   const bool autoScan = prefs.getBool("autoScan", false);
   s.autoWifiScan = autoScan;
@@ -147,6 +151,9 @@ bool settingsLoadEarlyUi() {
 }
 
 static bool settingsSaveNvsSnapshot() {
+#if defined(MK_SIGNAL_EXTERNAL_NEOPIXEL_PRESENT) && !MK_SIGNAL_EXTERNAL_NEOPIXEL_PRESENT
+  g_settings.neopixelEnabled = false;
+#endif
   Preferences prefs;
   if (!prefs.begin("mk-signal", false)) return false;
   const auto& s = g_settings;
@@ -287,7 +294,11 @@ bool settingsLoad() {
   // Migrate the SD setting into the early-boot language shadow used by the
   // PIN lock screen on the next restart.
   settingsSaveBootLanguage();
+#if defined(MK_SIGNAL_EXTERNAL_NEOPIXEL_PRESENT) && !MK_SIGNAL_EXTERNAL_NEOPIXEL_PRESENT
+  s.neopixelEnabled = false;
+#else
   s.neopixelEnabled = doc["neopixelEnabled"] | s.neopixelEnabled;
+#endif
   s.soundEnabled    = doc["soundEnabled"]    | s.soundEnabled;
 
   // Old settings files enabled background scans by default. Require an
