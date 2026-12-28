@@ -48,6 +48,9 @@
 #define IR_TX_PIN 1
 // No external addressable LED is fitted to the ESP 2.1 board.
 #define MK_SIGNAL_EXTERNAL_NEOPIXEL_PRESENT 0
+#define MK_SIGNAL_GPS_PRESENT 0
+// Hardware inventory only: PCF8574 init call sites still require review.
+#define MK_SIGNAL_PCF8574_PRESENT 0
 // Protect the dedicated display and ADC assignments for this board profile.
 #if BACKLIGHT_PIN != -1 || RF_HUNTER_ADC_PIN != 7
 #error "ESP 2.1 requires fixed backlight and GPIO7 reserved as ADC input"
