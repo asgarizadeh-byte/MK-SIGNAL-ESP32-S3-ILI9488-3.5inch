@@ -322,9 +322,11 @@ void drawPrompt(TFT_eSPI& tft, Page page, const char* error = nullptr) {
       center(tft, "Switch off external modules", 160, 121, TFT_WHITE);
       center(tft, "Keep detector and display powered", 160, 151, kMuted);
     }
-    center(tft, "Verify both RF rails are off", 160, 220, TFT_WHITE);
-    center(tft, "Then tap to set the baseline", 160, 248, kMuted);
-    button(tft, kStart, "RAILS OFF / START", true);
+    center(tft, "Switch to center: both rails off", 160, 220, TFT_WHITE);
+    center(tft, "Switch off PN532 separately", 160, 248, TFT_WHITE);
+    center(tft, "Power-off is not auto-verified", 160, 276, kMuted);
+    center(tft, "Then tap to set the baseline", 160, 304, kMuted);
+    button(tft, kStart, "POWER CHECKED / START", true);
   }
   button(tft, kExit, "EXIT");
 }
@@ -336,7 +338,7 @@ void drawThreshold(TFT_eSPI& tft, int threshold) {
 }
 
 void drawSound(TFT_eSPI& tft, bool on) {
-  button(tft, kSound, on ? "SOUND ON" : "SOUND OFF", on);
+  button(tft, kSound, on ? "RF SOUND ON" : "RF SOUND OFF", on);
 }
 
 void drawMeter(TFT_eSPI& tft, const Meter& m, bool sound) {
