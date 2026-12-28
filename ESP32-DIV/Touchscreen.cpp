@@ -199,8 +199,15 @@ bool readTouchRawXY(int16_t& x, int16_t& y, uint16_t zThresh) {
   return touchSampleOk(zThresh, x, y);
 }
 
-static void mapTouchToScreen(int16_t rawX, int16_t rawY, int& x, int& y) {
-  auto& s = settings();
+static bool mapTouchToScreen(int16_t rawX, int16_t rawY, int& x, int& y) {
+  const auto& s = settings();
+  // A corrupt or incomplete calibration must not reach Arduino map(),
+  // which divides by the input span. Do not overwrite saved calibration.
+  if (s.touchXMin > 4095 || s.touchXMax > 4095 ||
+      s.touchYMin > 4095 || s.touchYMax > 4095 ||
+      s.touchXMin == s.touchXMax || s.touchYMin == s.touchYMax) {
+    return false;
+  }
 #if defined(TOUCH_CAL_INSET)
   constexpr int margin = TOUCH_CAL_INSET;
   x = ::map(rawX, s.touchXMin, s.touchXMax, margin, TFT_WIDTH - 1 - margin);
@@ -215,6 +222,7 @@ static void mapTouchToScreen(int16_t rawX, int16_t rawY, int& x, int& y) {
 #endif
   x = constrain(x, 0, TFT_WIDTH - 1);
   y = constrain(y, 0, TFT_HEIGHT - 1);
+  return true;
 }
 
 bool readTouchXY(int& x, int& y) {
@@ -223,8 +231,7 @@ bool readTouchXY(int& x, int& y) {
   if (!touchSampleOk(200, rawX, rawY)) {
     return false;
   }
-  mapTouchToScreen(rawX, rawY, x, y);
-  return true;
+  return mapTouchToScreen(rawX, rawY, x, y);
 }
 
 bool readTouchXYDismiss(int& x, int& y) {
@@ -233,6 +240,5 @@ bool readTouchXYDismiss(int& x, int& y) {
   if (!touchSampleOk(120, rawX, rawY)) {
     return false;
   }
-  mapTouchToScreen(rawX, rawY, x, y);
-  return true;
+  return mapTouchToScreen(rawX, rawY, x, y);
 }
