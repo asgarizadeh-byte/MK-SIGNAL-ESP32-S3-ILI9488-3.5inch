@@ -23,6 +23,8 @@
 #endif
 #endif
 
+extern bool rfHunterMasterSoundEnabled();
+
 namespace {
 static_assert(RF_HUNTER_ADC_PIN == 7 && BACKLIGHT_PIN != RF_HUNTER_ADC_PIN,
               "RF Hunter needs an independent GPIO7 ADC input");
@@ -380,6 +382,10 @@ void drawThreshold(TFT_eSPI& tft, int threshold, int stepMv) {
 }
 
 void drawSound(TFT_eSPI& tft, bool on) {
+  if (!rfHunterMasterSoundEnabled()) {
+    button(tft, kSound, "MASTER MUTED");
+    return;
+  }
   button(tft, kSound, on ? "RF SOUND ON" : "RF SOUND OFF", on);
 }
 
@@ -516,7 +522,7 @@ struct Session {
       drawMeter(tft, meter, sound, stepMv);
     } else {
       meter.push(mv);
-      if (sound && meter.alarm && now - lastBeep >= kBeepMs) {
+      if (sound && rfHunterMasterSoundEnabled() && meter.alarm && now - lastBeep >= kBeepMs) {
         io.beep();
         lastBeep = now;
       }
@@ -562,7 +568,7 @@ struct Session {
         chart.update(tft, meter);
         break;
       case Action::Sound:
-        sound = !sound;
+        sound = rfHunterMasterSoundEnabled() && !sound;
         if (!sound) io.stopSound();
         drawSound(tft, sound);
         break;
@@ -580,7 +586,8 @@ struct Session {
   for (;;) {
     session.step();
     io.pollSound();
-    delay(5);
+    // Yield one scheduler tick between input and sound polls.
+    vTaskDelay(1);
   }
 }
 #endif  // RF_HUNTER_ADC_PIN
