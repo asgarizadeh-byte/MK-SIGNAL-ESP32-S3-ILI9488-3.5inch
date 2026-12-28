@@ -1,4 +1,5 @@
 #include "Language.h"
+#include "PersianUiTranslations.h"
 
 #include <string.h>
 
@@ -16,10 +17,6 @@ struct Translation {
   const char* ko;
 };
 
-struct ChineseTranslation {
-  const char* en;
-  const char* zh;
-};
 
 // English is the stable key. Every entry is UTF-8; LocalizedTFT renders
 // the exact Unicode subset bundled with this firmware.
@@ -432,9 +429,6 @@ static const Translation kTranslations[] = {
   {"SSID", "SSID", "SSID", "SSID", "SSID", "SSID", "SSID"},
 };
 
-static const ChineseTranslation kChineseTranslations[] = {
-#include "ChineseTranslations.inc"
-};
 
 }  // namespace
 
@@ -453,20 +447,22 @@ const char* uiLanguageName(UiLanguage language) {
     case UiLanguage::Japanese: return "日本語";
     case UiLanguage::Thai: return "ไทย";
     case UiLanguage::Korean: return "한국어";
-    case UiLanguage::Chinese: return "简体中文";
+    case UiLanguage::Persian: return "فارسی";
     case UiLanguage::English:
     default: return "English";
   }
 }
 
 const char* tr(const char* english) {
-  if (!english || s_language == UiLanguage::English) return english;
-  if (s_language == UiLanguage::Chinese) {
-    for (const ChineseTranslation& item : kChineseTranslations) {
-      if (strcmp(item.en, english) == 0) return item.zh;
+  if (!english) return english;
+  if (strcmp(english, "Chinese") == 0) english = "Persian";
+  if (s_language == UiLanguage::Persian) {
+    for (const PersianUiTranslation& item : kPersianUiTranslations) {
+      if (strcmp(item.en, english) == 0) return item.fa;
     }
-    return english;
+    return english;  // Untranslated keys always fall back to their English text.
   }
+  if (s_language == UiLanguage::English) return english;
   for (const Translation& item : kTranslations) {
     if (strcmp(item.en, english) != 0) continue;
     switch (s_language) {
@@ -476,7 +472,7 @@ const char* tr(const char* english) {
       case UiLanguage::Japanese: return item.ja;
       case UiLanguage::Thai: return item.th;
       case UiLanguage::Korean: return item.ko;
-      case UiLanguage::Chinese: return item.en;  // handled above
+      case UiLanguage::Persian: return item.en;  // handled above
       case UiLanguage::English:
       default: return item.en;
     }
