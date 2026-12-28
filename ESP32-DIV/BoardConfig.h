@@ -49,8 +49,20 @@
 // No external addressable LED is fitted to the ESP 2.1 board.
 #define MK_SIGNAL_EXTERNAL_NEOPIXEL_PRESENT 0
 #define MK_SIGNAL_GPS_PRESENT 0
-// Hardware inventory only: PCF8574 init call sites still require review.
 #define MK_SIGNAL_PCF8574_PRESENT 0
+// shared.h respects this override before selecting its V2 defaults.
+#define HAS_PCF8574_BUTTONS MK_SIGNAL_PCF8574_PRESENT
+// Never assign an external LED strip to the IR TX pin.
+#define NEOPIXEL_PIN -1
+#define NEOPIXEL_NUM 0
+#define SD_CD 38
+#define ESP32DIV_BOARD_NAME "MK SIGNAL ESP 2.1"
+#if NEOPIXEL_PIN != -1 || NEOPIXEL_NUM != 0
+#error "ESP 2.1 has no external NeoPixel strip"
+#endif
+#if SD_CD != 38
+#error "ESP 2.1 reserves GPIO38 for SD card detect"
+#endif
 // Protect the dedicated display and ADC assignments for this board profile.
 #if BACKLIGHT_PIN != -1 || RF_HUNTER_ADC_PIN != 7
 #error "ESP 2.1 requires fixed backlight and GPIO7 reserved as ADC input"
