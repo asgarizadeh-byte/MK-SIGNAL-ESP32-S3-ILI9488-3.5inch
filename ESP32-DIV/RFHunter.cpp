@@ -29,7 +29,11 @@ constexpr adc1_channel_t kChannel = ADC1_CHANNEL_6;  // S3 GPIO7
 constexpr uint32_t kSampleMs = 80;
 constexpr uint32_t kBeepMs = 280;
 constexpr uint16_t kLimitMv = 3100;
-constexpr int kThresholdMin = 10, kThresholdMax = 500, kStep = 10;
+constexpr int kThresholdMin = 10, kThresholdMax = 500;
+constexpr int kFineStep = 1, kCoarseStep = 10;
+#if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
+bool s_persian = true;  // Local to the passive RF Hunter session.
+#endif
 constexpr int kHistory = 66;
 constexpr uint16_t kBackground = 0x0842, kPanel = 0x18E3, kMuted = 0x9CD3;
 constexpr uint16_t kAccent = 0x5F4F, kWarning = 0xFEC0;
@@ -201,7 +205,7 @@ struct Meter {
 };
 
 enum class Page { Confirm, Zeroing, Live, InputError, Locked, Restore };
-enum class Action { None, Start, Down, Up, Zero, Sound, Exit, Restart };
+enum class Action { None, Start, Down, Up, Zero, Sound, Exit, Restart, Language, StepSize };
 
 struct Button {
   int x, y, w, h;
@@ -214,19 +218,34 @@ struct Button {
 constexpr Button kStart{16, 344, 288, 54, Action::Start};
 constexpr Button kMinus{16, 302, 70, 46, Action::Down};
 constexpr Button kPlus{234, 302, 70, 46, Action::Up};
+constexpr Button kStepSelector{94, 302, 132, 46, Action::StepSize};
+constexpr Button kLanguage{248, 0, 56, 44, Action::Language};
 constexpr Button kZero{16, 363, 140, 50, Action::Zero};
 constexpr Button kSound{164, 363, 140, 50, Action::Sound};
 constexpr Button kExit{16, 426, 288, 46, Action::Exit};
 constexpr Button kReboot{16, 344, 288, 54, Action::Restart};
 
+constexpr bool validTouchTarget(const Button& b) {
+  return b.x >= 0 && b.y >= 0 && b.w >= 44 && b.h >= 44 &&
+         b.x + b.w <= TFT_WIDTH && b.y + b.h <= TFT_HEIGHT;
+}
+static_assert(validTouchTarget(kLanguage) && validTouchTarget(kStepSelector) &&
+              validTouchTarget(kStart) && validTouchTarget(kMinus) &&
+              validTouchTarget(kPlus) && validTouchTarget(kZero) &&
+              validTouchTarget(kSound) && validTouchTarget(kExit) &&
+              validTouchTarget(kReboot), "RF Hunter touch targets must fit the screen");
+
 Action hit(Page page, int x, int y) {
+#if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
+  if (kLanguage.contains(x, y)) return kLanguage.action;
+#endif
   if (page == Page::Restore)
     return kReboot.contains(x, y) ? kReboot.action : Action::None;
   if (kExit.contains(x, y)) return kExit.action;
   if (page == Page::Confirm || page == Page::InputError)
     return kStart.contains(x, y) ? kStart.action : Action::None;
   if (page == Page::Live) {
-    for (const Button* b : {&kMinus, &kPlus, &kZero, &kSound})
+    for (const Button* b : {&kMinus, &kPlus, &kStepSelector, &kZero, &kSound})
       if (b->contains(x, y)) return b->action;
   }
   return Action::None;
@@ -280,7 +299,7 @@ void center(TFT_eSPI& tft, const char* text, int x, int y, uint16_t color,
             uint8_t font = 2, uint16_t padding = 0) {
   if (!text) return;
 #if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
-  if (rfHunterDrawPersianCentered(tft, text, x, y, color, kBackground, 288,
+  if (s_persian && rfHunterDrawPersianCentered(tft, text, x, y, color, kBackground, 288,
                                    font == 4 ? 33 : 26)) return;
 #endif
   tft.setTextPadding(padding);
@@ -295,7 +314,7 @@ void button(TFT_eSPI& tft, const Button& b, const char* label, bool active = fal
   tft.drawRect(b.x, b.y, b.w, b.h, active ? kAccent : kMuted);
   const uint16_t fg = active ? TFT_BLACK : TFT_WHITE;
 #if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
-  if (rfHunterDrawPersianCentered(tft, label, b.x + b.w / 2, b.y + b.h / 2,
+  if (s_persian && rfHunterDrawPersianCentered(tft, label, b.x + b.w / 2, b.y + b.h / 2,
                                    fg, bg, b.w - 8, b.h - 8)) return;
 #endif
   tft.setTextColor(fg, bg);
@@ -306,7 +325,12 @@ void header(TFT_eSPI& tft) {
   tft.setTextSize(1);
   tft.setTextDatum(MC_DATUM);
   tft.fillScreen(kBackground);
+#if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
+  center(tft, "RF Hunter", 128, 23, TFT_WHITE, 4);
+  button(tft, kLanguage, s_persian ? "EN" : "FA");
+#else
   center(tft, "RF Hunter", 160, 23, TFT_WHITE, 4);
+#endif
   tft.drawFastHLine(16, 44, 288, kMuted);
 }
 
@@ -344,23 +368,36 @@ void drawPrompt(TFT_eSPI& tft, Page page, const char* error = nullptr) {
   button(tft, kExit, "EXIT");
 }
 
-void drawThreshold(TFT_eSPI& tft, int threshold) {
+void drawThreshold(TFT_eSPI& tft, int threshold, int stepMv) {
+  const Button& b = kStepSelector;
+  const int cx = b.x + b.w / 2;
+  tft.fillRect(b.x, b.y, b.w, b.h, kPanel);
+  tft.drawRect(b.x, b.y, b.w, b.h, kMuted);
+  tft.setTextColor(TFT_WHITE, kPanel);
   char text[16];
   snprintf(text, sizeof(text), "%d mV", threshold);
-  center(tft, text, 160, 325, TFT_WHITE, 4, 140);
+  const uint8_t font = tft.textWidth(text, 4) <= b.w - 8 ? 4 : 2;
+  tft.drawString(text, cx, b.y + 14, font);
+  const char* stepLabel = stepMv == kFineStep ? "STEP 1 mV" : "STEP 10 mV";
+#if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
+  if (s_persian && rfHunterDrawPersianCentered(tft, stepLabel, cx, b.y + 36,
+                                               kMuted, kPanel, b.w - 8, 17)) return;
+#endif
+  tft.setTextColor(kMuted, kPanel);
+  tft.drawString(stepLabel, cx, b.y + 36, 2);
 }
 
 void drawSound(TFT_eSPI& tft, bool on) {
   button(tft, kSound, on ? "RF SOUND ON" : "RF SOUND OFF", on);
 }
 
-void drawMeter(TFT_eSPI& tft, const Meter& m, bool sound) {
+void drawMeter(TFT_eSPI& tft, const Meter& m, bool sound, int stepMv) {
   header(tft);
   center(tft, "Wi-Fi / BLE OFF", 160, 60, kAccent);
   center(tft, "Rise above baseline", 160, 83, kMuted);
   tft.drawRect(16, 169, 288, 105, kMuted);
   center(tft, "Lower threshold = more sensitive", 160, 287, kMuted);
-  drawThreshold(tft, m.threshold);
+  drawThreshold(tft, m.threshold, stepMv);
   button(tft, kMinus, "-");
   button(tft, kPlus, "+");
   button(tft, kZero, "SET BASELINE");
@@ -398,10 +435,11 @@ struct Chart {
     if (lastScale != scale || lastMv != m.voltage()) {
       char label[52];
 #if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
-      snprintf(label, sizeof(label), "ADC %d mV | 0-%d mV", m.voltage(), scale);
-#else
-      snprintf(label, sizeof(label), "ADC %d mV    Plot 0-%d mV", m.voltage(), scale);
+      if (s_persian)
+        snprintf(label, sizeof(label), "ADC %d mV | 0-%d mV", m.voltage(), scale);
+      else
 #endif
+        snprintf(label, sizeof(label), "ADC %d mV    Plot 0-%d mV", m.voltage(), scale);
       center(tft, label, 160, 147, kMuted, 2, 288);
       lastScale = scale;
       lastMv = m.voltage();
@@ -429,6 +467,8 @@ struct Session {
   Page page = Page::Confirm;
   bool sound = false;
   bool locked = false;
+  int stepMv = kFineStep;
+  const char* promptMessage = nullptr;
   uint16_t reference[9]{};
   uint8_t collected = 0;
   uint32_t lastSample = 0, lastBeep = 0, lastRetry = 0;
@@ -438,6 +478,7 @@ struct Session {
   void prompt(Page next, const char* message = nullptr) {
     io.stopSound();
     page = next;
+    promptMessage = message;
     tap.reset();
     drawPrompt(tft, page, message);
   }
@@ -482,7 +523,7 @@ struct Session {
       chart = Chart{};
       page = Page::Live;
       tap.reset();
-      drawMeter(tft, meter, sound);
+      drawMeter(tft, meter, sound, stepMv);
     } else {
       meter.push(mv);
       if (sound && meter.alarm && now - lastBeep >= kBeepMs) {
@@ -506,6 +547,22 @@ struct Session {
 
     const Action action = tap.poll(io, page);
     switch (action) {
+      case Action::Language:
+#if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
+        s_persian = !s_persian;
+        if (page == Page::Live) {
+          drawMeter(tft, meter, sound, stepMv);
+          chart = Chart{};
+          chart.update(tft, meter);
+        } else {
+          drawPrompt(tft, page, promptMessage);
+        }
+#endif
+        break;
+      case Action::StepSize:
+        stepMv = stepMv == kFineStep ? kCoarseStep : kFineStep;
+        drawThreshold(tft, meter.threshold, stepMv);
+        break;
       case Action::Exit:
         prompt(Page::Restore);
         return;
@@ -522,8 +579,8 @@ struct Session {
         return;
       case Action::Down:
       case Action::Up:
-        meter.setThreshold(meter.threshold + (action == Action::Down ? -kStep : kStep));
-        drawThreshold(tft, meter.threshold);
+        meter.setThreshold(meter.threshold + (action == Action::Down ? -stepMv : stepMv));
+        drawThreshold(tft, meter.threshold, stepMv);
         chart.update(tft, meter);
         break;
       case Action::Sound:
