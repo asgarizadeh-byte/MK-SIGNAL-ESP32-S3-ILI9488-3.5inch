@@ -298,7 +298,11 @@ static const uint8_t OBF_WB[]   = {75, 97, 110, 109, 122, 92, 109, 107, 96, 38, 
 /*──────────────────── I/O & Pins ────────────────────*/
 // PCF8574 I2C address: auto-detect 0x20-0x27 by default.
 // To force a fixed address, add to BoardConfig.h: #define pcf_ADDR 0x21
-#ifndef pcf_ADDR
+#if !HAS_PCF8574_BUTTONS
+// No expander fitted: disable address probing for this board profile.
+#define PCF8574_AUTO_DETECT 0
+#define PCF8574_I2C_ADDR  0x20
+#elif !defined(pcf_ADDR)
 #define PCF8574_AUTO_DETECT 1
 #define PCF8574_I2C_ADDR  0x20
 #else
