@@ -38,6 +38,8 @@
 #define MK_SIGNAL_FIXED_BACKLIGHT 1
 #define BACKLIGHT_PIN -1
 #define RF_HUNTER_ADC_PIN 7
+// Persian labels are enabled for the passive RF Hunter screen only.
+#define MK_SIGNAL_RF_HUNTER_PERSIAN 1
 #define PN532_SS 4
 #define SD_MISO 13
 #define SD_CS 10
