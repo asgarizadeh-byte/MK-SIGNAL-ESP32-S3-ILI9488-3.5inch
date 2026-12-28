@@ -371,6 +371,14 @@ bool settingsLoad() {
   return true;
 }
 
+bool rfHunterMasterSoundEnabled() { return g_settings.soundEnabled; }
+
+static bool reportSave(bool nvs, bool sd) {
+  Serial.printf("[settings] NVS=%s SD=%s\n", nvs ? "saved" : "failed",
+                sd ? "saved" : "not saved");
+  return nvs || sd;
+}
+
 bool settingsSave() {
   // Persist this before touching SD.  Even if a marginal card rejects the
   // settings transaction, the pre-SD NFC gate must use the language selected
@@ -383,7 +391,7 @@ bool settingsSave() {
   SdFileIoGuard io(1500);
   if (!io.locked()) {
     Serial.println("[settings] SD mirror skipped: bus busy");
-    return nvsOk;
+    return reportSave(nvsOk, false);
   }
   restoreSdAfterSharedSpi();
 
@@ -391,7 +399,7 @@ bool settingsSave() {
     sd_mounted = false;
     if (!ensureDir("/config")) {
       Serial.println("[settings] SD mirror skipped: mount/directory unavailable");
-      return nvsOk;
+      return reportSave(nvsOk, false);
     }
   }
 
@@ -416,29 +424,30 @@ bool settingsSave() {
   t["yMin"] = s.touchYMin;
   t["yMax"] = s.touchYMax;
 
+  if (doc.overflowed()) return reportSave(nvsOk, false);
   constexpr const char* kTmp = "/config/settings.tmp";
   constexpr const char* kBak = "/config/settings.bak";
   if (SD.exists(kTmp)) SD.remove(kTmp);
   File f = SD.open(kTmp, FILE_WRITE);
-  if (!f) return nvsOk;
+  if (!f) return reportSave(nvsOk, false);
   const size_t written = serializeJson(doc, f);
   f.flush();
-  const bool writeOk = written > 0 && !f.getWriteError();
+  const bool writeOk = written > 0 && written == measureJson(doc) && !f.getWriteError();
   f.close();
   if (!writeOk) {
     if (SD.exists(kTmp)) SD.remove(kTmp);
-    return nvsOk;
+    return reportSave(nvsOk, false);
   }
 
   if (SD.exists(kBak)) SD.remove(kBak);
   if (SD.exists(SETTINGS_PATH) && !SD.rename(SETTINGS_PATH, kBak)) {
     SD.remove(kTmp);
-    return nvsOk;
+    return reportSave(nvsOk, false);
   }
   if (!SD.rename(kTmp, SETTINGS_PATH)) {
     if (SD.exists(kBak)) SD.rename(kBak, SETTINGS_PATH);
     SD.remove(kTmp);
-    return nvsOk;
+    return reportSave(nvsOk, false);
   }
-  return true;
+  return reportSave(nvsOk, true);
 }
