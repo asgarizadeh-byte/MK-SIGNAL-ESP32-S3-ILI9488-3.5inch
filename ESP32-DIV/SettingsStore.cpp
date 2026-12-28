@@ -109,7 +109,9 @@ static bool touchCalibrationSane(const AppSettings& s);
 // bus-independent copy. The SD JSON remains a human-readable mirror, but a
 // busy or marginal card must never make the Settings screen report a false
 // save or discard a toggle on the next boot.
-static bool settingsLoadNvsSnapshot() {
+static bool settingsLoadNvsSnapshot(bool* touchLoaded = nullptr,
+                                    bool preserveValidTouch = false) {
+  if (touchLoaded) *touchLoaded = false;
   Preferences prefs;
   if (!prefs.begin("mk-signal", true)) return false;
   const uint8_t version = prefs.getUChar("settingsV", 0u);
@@ -133,13 +135,25 @@ static bool settingsLoadNvsSnapshot() {
   const bool autoScan = prefs.getBool("autoScan", false);
   s.autoWifiScan = autoScan;
   s.autoBleScan = autoScan;
-  s.touchXMin = prefs.getUShort("touchX0", s.touchXMin);
-  s.touchXMax = prefs.getUShort("touchX1", s.touchXMax);
-  s.touchYMin = prefs.getUShort("touchY0", s.touchYMin);
-  s.touchYMax = prefs.getUShort("touchY1", s.touchYMax);
+  // Missing NVS keys are not a saved calibration.
+  const uint16_t previousTouch[4] = {s.touchXMin, s.touchXMax, s.touchYMin, s.touchYMax};
+  s.touchXMin = prefs.getUShort("touchX0", 0xFFFFu);
+  s.touchXMax = prefs.getUShort("touchX1", 0xFFFFu);
+  s.touchYMin = prefs.getUShort("touchY0", 0xFFFFu);
+  s.touchYMax = prefs.getUShort("touchY1", 0xFFFFu);
   prefs.end();
 
-  if (!touchCalibrationSane(s)) settingsApplyBoardTouchDefaults();
+  const bool validTouch = touchCalibrationSane(s);
+  if (touchLoaded) *touchLoaded = validTouch;
+  if (!validTouch) {
+    if (preserveValidTouch) {
+      s.touchXMin = previousTouch[0];
+      s.touchXMax = previousTouch[1];
+      s.touchYMin = previousTouch[2];
+      s.touchYMax = previousTouch[3];
+    }
+    if (!preserveValidTouch || !touchCalibrationSane(s)) settingsApplyBoardTouchDefaults();
+  }
   uiSetLanguage(s.language);
   return true;
 }
@@ -239,7 +253,8 @@ bool settingsLoad() {
   // never needs to access the shared SD/radio SPI bus. Keep the JSON field as
   // a migration fallback for installations that predate this separation.
   const bool nrfLoadedFromNvs = nrfLoadActiveRadioSelection();
-  const bool settingsLoadedFromNvs = settingsLoadNvsSnapshot();
+  bool nvsTouchLoaded = false;
+  const bool settingsLoadedFromNvs = settingsLoadNvsSnapshot(&nvsTouchLoaded);
   sdRetryMount();
   SdFileIoGuard io(1500);
   if (!io.locked()) return settingsLoadedFromNvs;
@@ -250,8 +265,8 @@ bool settingsLoad() {
   // mountSD() preserves a healthy binding and performs recovery itself when
   // the first mount really failed.
   if (!mountSD()) {
-    Serial.printf("[touch] source=factory board=%s X=%u..%u Y=%u..%u (SD unavailable)\n",
-                  TOUCH_PROFILE_ID, g_settings.touchXMin, g_settings.touchXMax,
+    Serial.printf("[touch] source=%s board=%s X=%u..%u Y=%u..%u (SD unavailable)\n",
+                  nvsTouchLoaded ? "NVS" : "factory", TOUCH_PROFILE_ID, g_settings.touchXMin, g_settings.touchXMax,
                   g_settings.touchYMin, g_settings.touchYMax);
     return settingsLoadedFromNvs;
   }
@@ -260,8 +275,8 @@ bool settingsLoad() {
     sourcePath = "/config/settings.bak";
   }
   if (!SD.exists(sourcePath)) {
-    Serial.printf("[touch] source=factory board=%s X=%u..%u Y=%u..%u (no settings file)\n",
-                  TOUCH_PROFILE_ID, g_settings.touchXMin, g_settings.touchXMax,
+    Serial.printf("[touch] source=%s board=%s X=%u..%u Y=%u..%u (no settings file)\n",
+                  nvsTouchLoaded ? "NVS" : "factory", TOUCH_PROFILE_ID, g_settings.touchXMin, g_settings.touchXMax,
                   g_settings.touchYMin, g_settings.touchYMax);
     return true;
   }
@@ -319,13 +334,15 @@ bool settingsLoad() {
     s.autoBleScan  = en;
   }
 
+  bool sdTouchLoaded = false;
   if (settingsTouchSavedForBoard(doc)) {
     JsonObjectConst touch = doc["touch"];
     s.touchXMin = touch["xMin"] | s.touchXMin;
     s.touchXMax = touch["xMax"] | s.touchXMax;
     s.touchYMin = touch["yMin"] | s.touchYMin;
     s.touchYMax = touch["yMax"] | s.touchYMax;
-    if (!touchCalibrationSane(s)) {
+    sdTouchLoaded = touchCalibrationSane(s);
+    if (!sdTouchLoaded) {
       Serial.printf("[touch] rejected invalid calibration X=%u..%u Y=%u..%u\n",
                     s.touchXMin, s.touchXMax, s.touchYMin, s.touchYMax);
       settingsApplyBoardTouchDefaults();
@@ -334,18 +351,17 @@ bool settingsLoad() {
     settingsApplyBoardTouchDefaults();
   }
 
-  Serial.printf("[touch] source=%s board=%s X=%u..%u Y=%u..%u\n",
-                settingsTouchSavedForBoard(doc) ? "SD" : "factory",
-                TOUCH_PROFILE_ID, s.touchXMin, s.touchXMax,
-                s.touchYMin, s.touchYMax);
-
-  // The internal copy wins when present; otherwise migrate the successfully
-  // parsed legacy SD configuration into NVS for future bus-independent boots.
+  // Valid NVS touch values win. When the NVS snapshot lacks a valid calibration,
+  // keep a valid SD calibration instead of replacing it with factory defaults.
   if (settingsLoadedFromNvs) {
-    settingsLoadNvsSnapshot();
+    settingsLoadNvsSnapshot(&nvsTouchLoaded, sdTouchLoaded);
   } else {
     settingsSaveNvsSnapshot();
   }
+  Serial.printf("[touch] source=%s board=%s X=%u..%u Y=%u..%u\n",
+                nvsTouchLoaded ? "NVS" : (sdTouchLoaded ? "SD" : "factory"),
+                TOUCH_PROFILE_ID, s.touchXMin, s.touchXMax,
+                s.touchYMin, s.touchYMax);
   return true;
 }
 
