@@ -1,6 +1,9 @@
 #include "BoardConfig.h"
 #if defined(RF_HUNTER_ADC_PIN)
 #include "RFHunter.h"
+#if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
+#include "RFHunterPersianDisplay.h"
+#endif
 #include <Arduino.h>
 #include <TFT_eSPI.h>
 #include <WiFi.h>
@@ -275,6 +278,11 @@ class TouchTap {
 
 void center(TFT_eSPI& tft, const char* text, int x, int y, uint16_t color,
             uint8_t font = 2, uint16_t padding = 0) {
+  if (!text) return;
+#if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
+  if (rfHunterDrawPersianCentered(tft, text, x, y, color, kBackground, 288,
+                                   font == 4 ? 33 : 26)) return;
+#endif
   tft.setTextPadding(padding);
   tft.setTextColor(color, kBackground);
   tft.drawString(text, x, y, font);
@@ -285,7 +293,12 @@ void button(TFT_eSPI& tft, const Button& b, const char* label, bool active = fal
   const uint16_t bg = active ? kAccent : kPanel;
   tft.fillRect(b.x, b.y, b.w, b.h, bg);
   tft.drawRect(b.x, b.y, b.w, b.h, active ? kAccent : kMuted);
-  tft.setTextColor(active ? TFT_BLACK : TFT_WHITE, bg);
+  const uint16_t fg = active ? TFT_BLACK : TFT_WHITE;
+#if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
+  if (rfHunterDrawPersianCentered(tft, label, b.x + b.w / 2, b.y + b.h / 2,
+                                   fg, bg, b.w - 8, b.h - 8)) return;
+#endif
+  tft.setTextColor(fg, bg);
   tft.drawString(label, b.x + b.w / 2, b.y + b.h / 2, 2);
 }
 
@@ -384,7 +397,11 @@ struct Chart {
     }
     if (lastScale != scale || lastMv != m.voltage()) {
       char label[52];
+#if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
+      snprintf(label, sizeof(label), "ADC %d mV | 0-%d mV", m.voltage(), scale);
+#else
       snprintf(label, sizeof(label), "ADC %d mV    Plot 0-%d mV", m.voltage(), scale);
+#endif
       center(tft, label, 160, 147, kMuted, 2, 288);
       lastScale = scale;
       lastMv = m.voltage();
