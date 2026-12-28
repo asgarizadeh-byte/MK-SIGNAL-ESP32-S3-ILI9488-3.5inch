@@ -36,6 +36,8 @@ LABELS = [
     ("Rise above baseline", "تغییر نسبت به خط مبنا", 288, 22, 18),
     ("Lower threshold = more sensitive", "آستانه کمتر، حساسیت بیشتر", 288, 23, 18),
     ("SET BASELINE", "خط مبنا", 124, 26, 21),
+    ("STEP 1 mV", "گام ۱ میلی‌ولت", 124, 17, 18),
+    ("STEP 10 mV", "گام ۱۰ میلی‌ولت", 124, 17, 18),
     ("Radio or GPIO shutdown failed", "خاموشی رادیو یا پایه تأیید نشد", 288, 26, 20),
     ("ADC setup / calibration failed", "خطای راه‌اندازی یا کالیبراسیون ورودی", 288, 26, 20),
     ("Radio or GPIO state changed", "وضعیت رادیو یا پایه تغییر کرد", 288, 26, 20),
