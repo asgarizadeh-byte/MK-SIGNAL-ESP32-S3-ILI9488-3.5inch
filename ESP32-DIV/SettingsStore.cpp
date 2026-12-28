@@ -335,7 +335,9 @@ bool settingsLoad() {
   }
 
   bool sdTouchLoaded = false;
-  if (settingsTouchSavedForBoard(doc)) {
+  if (nvsTouchLoaded) {
+    // Keep the first validated NVS calibration even if the SD mirror is stale.
+  } else if (settingsTouchSavedForBoard(doc)) {
     JsonObjectConst touch = doc["touch"];
     s.touchXMin = touch["xMin"] | s.touchXMin;
     s.touchXMax = touch["xMax"] | s.touchXMax;
@@ -354,7 +356,11 @@ bool settingsLoad() {
   // Valid NVS touch values win. When the NVS snapshot lacks a valid calibration,
   // keep a valid SD calibration instead of replacing it with factory defaults.
   if (settingsLoadedFromNvs) {
-    settingsLoadNvsSnapshot(&nvsTouchLoaded, sdTouchLoaded);
+    bool refreshedNvsTouch = false;
+    if (settingsLoadNvsSnapshot(&refreshedNvsTouch, nvsTouchLoaded || sdTouchLoaded) &&
+        refreshedNvsTouch) {
+      nvsTouchLoaded = true;
+    }
   } else {
     settingsSaveNvsSnapshot();
   }
