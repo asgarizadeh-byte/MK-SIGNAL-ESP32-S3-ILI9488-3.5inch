@@ -219,9 +219,9 @@ struct Button {
 };
 
 constexpr Button kStart{16, 344, 288, 54, Action::Start};
-constexpr Button kMinus{16, 302, 70, 46, Action::Down};
-constexpr Button kPlus{234, 302, 70, 46, Action::Up};
-constexpr Button kStepSelector{94, 302, 132, 46, Action::StepSize};
+constexpr Button kMinus{16, 302, 70, 54, Action::Down};
+constexpr Button kPlus{234, 302, 70, 54, Action::Up};
+constexpr Button kStepSelector{94, 302, 132, 54, Action::StepSize};
 constexpr Button kZero{16, 363, 140, 50, Action::Zero};
 constexpr Button kSound{164, 363, 140, 50, Action::Sound};
 constexpr Button kExit{16, 426, 288, 46, Action::Exit};
@@ -353,7 +353,10 @@ void drawPrompt(TFT_eSPI& tft, Page page, const char* error = nullptr) {
       center(tft, "Switch off external modules", 160, 121, TFT_WHITE);
       center(tft, "Keep detector and display powered", 160, 151, kMuted);
     }
-    center(tft, "Switch to center: both rails off", 160, 220, TFT_WHITE);
+    center(tft, "Switch to center: both rails off", 160, 188, TFT_WHITE);
+#if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
+    if (rfHunterUsesPersian()) center(tft, "PN532", 160, 220, kAccent);
+#endif
     center(tft, "Switch off PN532 separately", 160, 248, TFT_WHITE);
     center(tft, "Power-off is not auto-verified", 160, 276, kMuted);
     center(tft, "Then tap to set the baseline", 160, 304, kMuted);
@@ -374,11 +377,11 @@ void drawThreshold(TFT_eSPI& tft, int threshold, int stepMv) {
   tft.drawString(text, cx, b.y + 14, font);
   const char* stepLabel = stepMv == kFineStep ? "STEP 1 mV" : "STEP 10 mV";
 #if defined(MK_SIGNAL_RF_HUNTER_PERSIAN) && MK_SIGNAL_RF_HUNTER_PERSIAN
-  if (rfHunterUsesPersian() && rfHunterDrawPersianCentered(tft, stepLabel, cx, b.y + 36,
-                                               kMuted, kPanel, b.w - 8, 17)) return;
+  if (rfHunterUsesPersian() && rfHunterDrawPersianCentered(tft, stepLabel, cx, b.y + 40,
+                                               TFT_WHITE, kPanel, b.w - 8, 22)) return;
 #endif
   tft.setTextColor(kMuted, kPanel);
-  tft.drawString(stepLabel, cx, b.y + 36, 2);
+  tft.drawString(stepLabel, cx, b.y + 40, 2);
 }
 
 void drawSound(TFT_eSPI& tft, bool on) {
