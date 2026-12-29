@@ -13,7 +13,7 @@ LABELS = [
     ("RF Hunter", "آشکارساز سیگنال", 288, 33, 25),
     ("Measurement stopped", "اندازه‌گیری متوقف شد", 288, 27, 21),
     ("Restore carrier power first", "ابتدا تغذیه برد جانبی را وصل کنید", 288, 26, 20),
-    ("Reboot returns to normal firmware", "برای بازگشت، دستگاه را راه‌اندازی کنید", 288, 26, 20),
+    ("Reboot returns to normal firmware", "راه‌اندازی مجدد برای بازگشت به حالت عادی", 288, 26, 20),
     ("POWER RESTORED / RESTART", "تغذیه وصل شد؛ راه‌اندازی مجدد", 270, 30, 21),
     ("Measurement blocked", "اندازه‌گیری مسدود شد", 288, 27, 21),
     ("Check the hardware before retrying", "سخت‌افزار را بررسی کنید", 288, 26, 20),
@@ -24,8 +24,8 @@ LABELS = [
     ("Check VOUT and common ground", "خروجی و زمین مشترک را بررسی کنید", 288, 26, 20),
     ("Switch off external modules", "تغذیه تجهیزات خارجی را قطع کنید", 288, 26, 20),
     ("Keep detector and display powered", "تغذیه آشکارساز و نمایشگر برقرار بماند", 288, 26, 20),
-    ("Switch to center: both rails off", "کلید در وسط؛ هر دو ریل خاموش", 288, 26, 20),
-    ("Switch off PN532 separately", "تغذیه پی‌ان ۵۳۲ را جداگانه قطع کنید", 288, 26, 20),
+    ("Switch to center: both rails off", "کلید را در حالت وسط بگذارید", 288, 26, 20),
+    ("Switch off PN532 separately", "برق این ماژول را جداگانه قطع کنید", 288, 26, 20),
     ("Power-off is not auto-verified", "قطع تغذیه خودکار تأیید نمی‌شود", 288, 26, 20),
     ("Then tap to set the baseline", "سپس برای تنظیم خط مبنا لمس کنید", 288, 26, 20),
     ("POWER CHECKED / START", "تغذیه بررسی شد؛ شروع", 270, 30, 21),
@@ -34,11 +34,11 @@ LABELS = [
     ("RF SOUND OFF", "صدا خاموش", 124, 26, 21),
     ("MASTER MUTED", "صدای کل قطع", 124, 26, 19),
     ("Wi-Fi / BLE OFF", "وای‌فای و بلوتوث خاموش", 288, 22, 18),
-    ("Rise above baseline", "تغییر نسبت به خط مبنا", 288, 22, 18),
+    ("Rise above baseline", "افزایش نسبت به خط مبنا", 288, 22, 18),
     ("Lower threshold = more sensitive", "آستانه کمتر، حساسیت بیشتر", 288, 23, 18),
-    ("SET BASELINE", "خط مبنا", 124, 26, 21),
-    ("STEP 1 mV", "گام ۱ میلی‌ولت", 124, 17, 18),
-    ("STEP 10 mV", "گام ۱۰ میلی‌ولت", 124, 17, 18),
+    ("SET BASELINE", "تنظیم خط مبنا", 124, 26, 21),
+    ("STEP 1 mV", "گام ۱ میلی‌ولت", 124, 22, 21),
+    ("STEP 10 mV", "گام ۱۰ میلی‌ولت", 124, 22, 21),
     ("Radio or GPIO shutdown failed", "خاموشی رادیو یا پایه تأیید نشد", 288, 26, 20),
     ("ADC setup / calibration failed", "خطای راه‌اندازی یا کالیبراسیون ورودی", 288, 26, 20),
     ("Radio or GPIO state changed", "وضعیت رادیو یا پایه تغییر کرد", 288, 26, 20),
@@ -98,6 +98,11 @@ def generate(font_path, out, preview=None):
         offset = len(data)
         packed = pack(bitmap)
         # Verify exact bit packing, including row padding.
+        if used < 16:
+            raise ValueError(f"Label below 16 px: {key}")
+        unused = stride * 8 - bitmap.width
+        if any(byte & ((1 << unused) - 1) for byte in packed[stride-1::stride]):
+            raise ValueError(f"Nonzero row padding: {key}")
         assert len(packed) == stride*bitmap.height
         assert all(bool(bitmap.getpixel((x, y))) == bool(packed[y*stride+x//8] & (0x80 >> (x%8)))
                    for y in range(bitmap.height) for x in range(bitmap.width))
