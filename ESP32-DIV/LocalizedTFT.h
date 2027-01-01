@@ -59,6 +59,7 @@ class LocalizedTFT : public TFT_eSPI {
       return TFT_eSPI::drawString(value, x, y, font);
     }
     adjustDatum(x, y, metrics);
+    fitPersianToScreen(x, y, metrics);
     return unicodeTextDraw(*this, value, x, y, (uint16_t)textcolor,
                            (uint16_t)textbgcolor);
   }
@@ -91,7 +92,9 @@ class LocalizedTFT : public TFT_eSPI {
     const char* value = tr(text);
     UnicodeTextMetrics metrics;
     if (unicodeTextMetrics(value, metrics)) {
-      return unicodeTextDraw(*this, value, x - metrics.width / 2, y,
+      x -= metrics.width / 2;
+      fitPersianToScreen(x, y, metrics);
+      return unicodeTextDraw(*this, value, x, y,
                              (uint16_t)textcolor, (uint16_t)textbgcolor);
     }
     return TFT_eSPI::drawCentreString(value, x, y, font);
@@ -105,7 +108,9 @@ class LocalizedTFT : public TFT_eSPI {
     const char* value = tr(text);
     UnicodeTextMetrics metrics;
     if (unicodeTextMetrics(value, metrics)) {
-      return unicodeTextDraw(*this, value, x - metrics.width, y,
+      x -= metrics.width;
+      fitPersianToScreen(x, y, metrics);
+      return unicodeTextDraw(*this, value, x, y,
                              (uint16_t)textcolor, (uint16_t)textbgcolor);
     }
     return TFT_eSPI::drawRightString(value, x, y, font);
@@ -116,6 +121,15 @@ class LocalizedTFT : public TFT_eSPI {
   }
 
  private:
+  // Preserve each screen's existing logical alignment and touch geometry.
+  // Keep shaped Persian labels inside the actual screen bounds.
+  void fitPersianToScreen(int32_t& x, int32_t& y, const UnicodeTextMetrics& metrics) {
+    if (uiLanguage() != UiLanguage::Persian) return;
+    const int32_t maxX = (int32_t)width() - metrics.width;
+    const int32_t maxY = (int32_t)height() - metrics.height;
+    if (maxX >= 0) { if (x < 0) x = 0; else if (x > maxX) x = maxX; }
+    if (maxY >= 0) { if (y < 0) y = 0; else if (y > maxY) y = maxY; }
+  }
   void adjustDatum(int32_t& x, int32_t& y,
                    const UnicodeTextMetrics& metrics) const {
     switch (textdatum) {

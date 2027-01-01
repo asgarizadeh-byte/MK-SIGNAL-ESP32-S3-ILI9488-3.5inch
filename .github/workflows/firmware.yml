@@ -2,7 +2,7 @@ name: Firmware
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/esp21-hardware-ui]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -38,7 +38,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish GitHub release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/esp21-hardware-ui')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -47,8 +47,10 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$asset" --clobber
           else
+            release_flags=(--latest)
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then release_flags=(--prerelease --latest=false); fi
             gh release create "$tag" "$asset" \
               --title "Firmware ${GITHUB_SHA::12}" \
               --notes "Automated PlatformIO build from ${GITHUB_SHA}." \
-              --latest
+              "${release_flags[@]}"
           fi
